@@ -25,3 +25,14 @@ TEST(gelu_keeps_its_shape) {
   CHECK_THROWS(inferShape(op(OpType::Gelu, {{"approximate", "fast"}}), {{5, 6}}), "got 'fast'");
   CHECK_THROWS(inferShape(op(OpType::Gelu), {{5, 6}}), "needs the attribute 'approximate'");
 }
+
+TEST(multiplies_matrices) {
+  CHECK((inferShape(op(OpType::MatMul), {{1, 784}, {784, 128}}) == Shape{1, 128}));
+  // Four attention heads share one key-value head, as in Gemma.
+  CHECK((inferShape(op(OpType::MatMul), {{1, 4, 128, 256}, {1, 1, 256, 128}}) ==
+         Shape{1, 4, 128, 128}));
+  CHECK((inferShape(op(OpType::MatMul), {{5, 2, 3}, {3, 4}}) == Shape{5, 2, 4}));
+  CHECK_THROWS(inferShape(op(OpType::MatMul), {{2, 3}, {4, 5}}), "inner sizes differ");
+  CHECK_THROWS(inferShape(op(OpType::MatMul), {{2, 1, 3}, {3, 3, 4}}), "cannot broadcast");
+  CHECK_THROWS(inferShape(op(OpType::MatMul), {{3}, {3, 4}}), "at least 2 dimensions");
+}

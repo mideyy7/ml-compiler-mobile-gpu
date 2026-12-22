@@ -47,7 +47,24 @@ Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
       }
       return inputs[0];
     }
-    case OpType::MatMul:
+    case OpType::MatMul: {
+      expectInputs(op, inputs, 2);
+      Shape a = inputs[0];
+      Shape b = inputs[1];
+      if (a.size() < 2 || b.size() < 2) fail(op, "both inputs need at least 2 dimensions");
+      const int64_t rows = a[a.size() - 2];
+      const int64_t columns = b.back();
+      if (a.back() != b[b.size() - 2]) {
+        fail(op, "inner sizes differ in " + toString(a) + " x " + toString(b));
+      }
+      // Everything outside the two matrix dimensions broadcasts.
+      a.resize(a.size() - 2);
+      b.resize(b.size() - 2);
+      Shape result = broadcast(a, b);
+      result.push_back(rows);
+      result.push_back(columns);
+      return result;
+    }
     case OpType::Softmax:
     case OpType::RmsNorm:
     case OpType::Reshape:
