@@ -33,18 +33,24 @@ set(gpu_environment "DYLD_FALLBACK_LIBRARY_PATH=${vulkan_lib_dir}")
 
 # The milestone 2 check: the trained MLP gives PyTorch's answers.
 set(digit_mlp ${PROJECT_SOURCE_DIR}/models/digit_mlp)
-set(digit_mlp_bundle ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_bundle)
-add_test(NAME digit_mlp_compile COMMAND mlc compile ${digit_mlp} ${digit_mlp_bundle})
-add_test(NAME digit_mlp_matches_pytorch COMMAND mlc_run ${digit_mlp_bundle}
-  ${digit_mlp}/inputs.bin ${digit_mlp}/expected.bin --validate)
-set_tests_properties(digit_mlp_compile PROPERTIES FIXTURES_SETUP digit_mlp)
-set_tests_properties(digit_mlp_matches_pytorch PROPERTIES FIXTURES_REQUIRED digit_mlp
-  ENVIRONMENT "${gpu_environment}")
+foreach(config none fusion)
+  set(bundle ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_${config})
+  set(passes_none "")
+  set(passes_fusion --fusion)
+  add_test(NAME digit_mlp_compile_${config}
+    COMMAND mlc compile ${digit_mlp} ${bundle} ${passes_${config}})
+  add_test(NAME digit_mlp_matches_pytorch_${config} COMMAND mlc_run ${bundle}
+    ${digit_mlp}/inputs.bin ${digit_mlp}/expected.bin --validate)
+  set_tests_properties(digit_mlp_compile_${config} PROPERTIES FIXTURES_SETUP digit_mlp_${config})
+  set_tests_properties(digit_mlp_matches_pytorch_${config} PROPERTIES
+    FIXTURES_REQUIRED digit_mlp_${config} ENVIRONMENT "${gpu_environment}")
+endforeach()
 
 # Only checks that the benchmark works. Two runs say nothing about speed.
-add_test(NAME benchmark_runs COMMAND mlc_bench ${digit_mlp_bundle} --config none --warmup 0 --runs 2
+add_test(NAME benchmark_runs COMMAND mlc_bench
+  ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_none --config none --warmup 0 --runs 2
   --csv ${CMAKE_CURRENT_BINARY_DIR}/bench_runs.csv --ops-csv ${CMAKE_CURRENT_BINARY_DIR}/bench_ops.csv)
-set_tests_properties(benchmark_runs PROPERTIES FIXTURES_REQUIRED digit_mlp)
+set_tests_properties(benchmark_runs PROPERTIES FIXTURES_REQUIRED digit_mlp_none)
 
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)

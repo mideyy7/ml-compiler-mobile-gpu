@@ -1,34 +1,55 @@
 // The compiler's command line.
 //
-// Usage: mlc print MODEL_DIR                 load a model, verify it and list its graph
-//        mlc compile MODEL_DIR BUNDLE_DIR    compile a model into a bundle for a device
+// Usage: mlc print MODEL_DIR [--fusion]                 verify a model and list its graph
+//        mlc compile MODEL_DIR BUNDLE_DIR [--fusion]    compile a model for a device
+//
+// Passes are off unless they are named, so every combination can be measured.
 
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "bundle/writer.h"
 #include "import/importer.h"
 #include "ir/printer.h"
+#include "ir/verifier.h"
+#include "passes/fusion.h"
 #include "passes/memory_plan.h"
 
 namespace {
 
 int usage() {
   std::fprintf(stderr,
-               "usage: mlc print MODEL_DIR\n"
-               "       mlc compile MODEL_DIR BUNDLE_DIR\n");
+               "usage: mlc print MODEL_DIR [--fusion]\n"
+               "       mlc compile MODEL_DIR BUNDLE_DIR [--fusion]\n");
   return 2;
 }
 
-void compile(const std::filesystem::path& model, const std::filesystem::path& bundle) {
+struct Options {
+  std::vector<std::string> arguments;  // Everything that is not a switch.
+  bool fusion = false;
+};
+
+mlc::Graph loadAndOptimise(const std::filesystem::path& model, const Options& options) {
+  mlc::Graph graph = mlc::loadModel(model);
+  if (options.fusion) {
+    graph = mlc::fuse(graph);
+    mlc::verify(graph, "after fusion");
+  }
+  return graph;
+}
+
+void compile(const Options& options) {
+  const std::filesystem::path model = options.arguments[1];
+  const std::filesystem::path bundle = options.arguments[2];
   // Writing over the source model would destroy its weights.
   if (std::filesystem::exists(bundle / "model.json")) {
     throw std::runtime_error(bundle.string() + " holds a model, choose another folder");
   }
-  const mlc::Graph graph = mlc::loadModel(model);
+  const mlc::Graph graph = loadAndOptimise(model, options);
   const mlc::MemoryPlan plan = mlc::planWithoutReuse(graph);
   mlc::writeBundle(graph, plan, model / "weights.bin", bundle);
   std::printf("%s: %zu dispatches, %lld bytes of tensors\n", graph.name.c_str(), graph.ops.size(),
@@ -38,12 +59,23 @@ void compile(const std::filesystem::path& model, const std::filesystem::path& bu
 }  // namespace
 
 int main(int argc, char** argv) {
-  const std::string command = argc > 1 ? argv[1] : "";
+  Options options;
+  for (int i = 1; i < argc; ++i) {
+    const std::string argument = argv[i];
+    if (argument == "--fusion") {
+      options.fusion = true;
+    } else if (argument.rfind("--", 0) == 0) {
+      return usage();
+    } else {
+      options.arguments.push_back(argument);
+    }
+  }
+  const std::string command = options.arguments.empty() ? "" : options.arguments[0];
   try {
-    if (command == "print" && argc == 3) {
-      std::fputs(mlc::print(mlc::loadModel(argv[2])).c_str(), stdout);
-    } else if (command == "compile" && argc == 4) {
-      compile(argv[2], argv[3]);
+    if (command == "print" && options.arguments.size() == 2) {
+      std::fputs(mlc::print(loadAndOptimise(options.arguments[1], options)).c_str(), stdout);
+    } else if (command == "compile" && options.arguments.size() == 3) {
+      compile(options);
     } else {
       return usage();
     }
