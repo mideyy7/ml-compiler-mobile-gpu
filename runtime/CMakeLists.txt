@@ -22,6 +22,9 @@ embed_shader(device_check ${PROJECT_SOURCE_DIR}/shaders/device_check.comp)
 add_executable(mlc_run tools/mlc_run.cpp)
 target_link_libraries(mlc_run PRIVATE mlc_runtime)
 
+add_executable(mlc_bench tools/mlc_bench.cpp)
+target_link_libraries(mlc_bench PRIVATE mlc_runtime)
+
 if(NOT ANDROID)
   add_test(NAME device_check COMMAND device_check --validate)
   if(APPLE)
