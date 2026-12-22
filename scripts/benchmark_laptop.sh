@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 model="${1:?usage: scripts/benchmark_laptop.sh MODEL}"
-configs=(none)
+configs=(none fusion)
 repeats=3
 
 case "$(pmset -g batt | head -1)" in
@@ -26,7 +26,11 @@ trap 'rm -rf "$work"' EXIT
 cmake -S . -B build >/dev/null
 cmake --build build -j --target mlc mlc_bench >/dev/null
 for config in "${configs[@]}"; do
-  ./build/compiler/mlc compile "models/$model" "$work/$config"
+  case "$config" in
+    none) passes=() ;;
+    fusion) passes=(--fusion) ;;
+  esac
+  ./build/compiler/mlc compile "models/$model" "$work/$config" ${passes[@]+"${passes[@]}"}
 done
 
 bench() {  # bench CONFIG REPEAT FILE_PREFIX
