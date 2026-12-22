@@ -13,3 +13,11 @@ add_unit_test(shape_inference_test)
 add_unit_test(verifier_test)
 add_unit_test(json_test)
 add_unit_test(importer_test)
+
+# Skipped (pytest's "no tests ran" code) on machines without PyTorch.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME export_test COMMAND ${Python3_EXECUTABLE} -m pytest -q
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_export.py)
+  set_tests_properties(export_test PROPERTIES SKIP_RETURN_CODE 5)
+endif()

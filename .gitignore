@@ -9,3 +9,6 @@ __pycache__/
 *.safetensors
 weights.bin
 bundles/
+
+.pytest_cache/
+data/

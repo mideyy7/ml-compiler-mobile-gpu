@@ -1,0 +1,191 @@
+"""Turns a PyTorch model into the compiler's model.json and weights.bin.
+
+Only the operations the compiler supports are accepted. Anything else stops
+with an error that names the operation, instead of exporting a wrong graph.
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+FORMAT_VERSION = 1
+
+
+class UnsupportedOperation(Exception):
+    pass
+
+
+class _Exporter:
+    def __init__(self, name):
+        self.name = name
+        self.tensors = []
+        self.ops = []
+        self.weights = []
+        self.weight_bytes = 0
+        self.weight_ids = {}  # So a weight used twice is stored once.
+
+    def tensor(self, name, kind, shape):
+        self.tensors.append(
+            {"name": name, "kind": kind, "dtype": "f32", "shape": [int(s) for s in shape]}
+        )
+        return len(self.tensors) - 1
+
+    def weight(self, name, value):
+        if name not in self.weight_ids:
+            data = value.detach().cpu().to(torch.float32).contiguous().numpy()
+            self.weight_ids[name] = self.tensor(name, "weight", data.shape)
+            self.tensors[-1]["offset"] = self.weight_bytes
+            self.weights.append(data)
+            self.weight_bytes += data.nbytes
+        return self.weight_ids[name]
+
+    def op(self, op_type, inputs, name, shape, /, **attributes):
+        output = self.tensor(name, "intermediate", shape)
+        self.ops.append(
+            {"type": op_type, "inputs": inputs, "output": output, "attributes": attributes}
+        )
+        return output
+
+
+def _convert(exporter, node, value_of, weight_of):
+    """Adds the operations for one torch node and returns its output tensor id."""
+    kind = node.target.name().removeprefix("aten::") if hasattr(node.target, "name") else ""
+    args = list(node.args)
+    shape = node.meta["val"].shape
+    name = node.name
+
+    def operand(argument):
+        # A plain number becomes a one-element weight, which then broadcasts.
+        if isinstance(argument, (int, float)):
+            return exporter.weight(f"constant_{float(argument)!r}", torch.tensor([float(argument)]))
+        return value_of(argument)
+
+    if kind == "linear":
+        # y = x W^T + b. The transpose is done here, once, rather than on the GPU.
+        x, w = args[0], args[1]
+        bias = args[2] if len(args) > 2 else None
+        transposed = exporter.weight(f"{w.name}.T", weight_of(w).T)
+        product = f"{name}_matmul" if bias is not None else name
+        result = exporter.op("MatMul", [value_of(x), transposed], product, shape)
+        if bias is not None:
+            result = exporter.op("Add", [result, value_of(bias)], name, shape)
+        return result
+    if kind == "matmul":
+        return exporter.op("MatMul", [value_of(args[0]), value_of(args[1])], name, shape)
+    if kind in ("add.Tensor", "mul.Tensor"):
+        if node.kwargs.get("alpha", 1) != 1:
+            raise UnsupportedOperation(f"{name}: add with alpha is not supported")
+        op_type = "Add" if kind.startswith("add") else "Mul"
+        return exporter.op(op_type, [operand(args[0]), operand(args[1])], name, shape)
+    if kind == "gelu":
+        approximate = node.kwargs.get("approximate", "none")
+        return exporter.op("GELU", [value_of(args[0])], name, shape, approximate=approximate)
+    if kind == "softmax.int":
+        axis = args[1] if args[1] < 0 else args[1] - len(shape)
+        return exporter.op("Softmax", [value_of(args[0])], name, shape, axis=axis)
+    if kind == "rms_norm":
+        x, normalized = args[0], args[1]
+        scale = args[2] if len(args) > 2 else None
+        eps = args[3] if len(args) > 3 else None
+        if len(normalized) != 1 or scale is None:
+            raise UnsupportedOperation(f"{name}: RMSNorm needs a scale over the last dimension")
+        # PyTorch falls back to the smallest float step when eps is not given.
+        eps = float(torch.finfo(torch.float32).eps if eps is None else eps)
+        return exporter.op("RMSNorm", [value_of(x), value_of(scale)], name, shape, eps=eps)
+    if kind in ("reshape", "view"):
+        # The recorded output shape already has any -1 filled in.
+        return exporter.op("Reshape", [value_of(args[0])], name, shape, shape=[int(s) for s in shape])
+    if kind in ("transpose.int", "permute"):
+        rank = len(shape)
+        perm = list(range(rank))
+        if kind == "permute":
+            perm = [d % rank for d in args[1]]
+        else:
+            a, b = args[1] % rank, args[2] % rank
+            perm[a], perm[b] = perm[b], perm[a]
+        return exporter.op("Transpose", [value_of(args[0])], name, shape, perm=perm)
+    raise UnsupportedOperation(f"{name}: '{node.target}' is not one of the supported operations")
+
+
+def export_graph(model, example, name):
+    """Returns (model.json as a dict, list of weight arrays in file order)."""
+    model = model.eval()
+    program = torch.export.export(model, (example,))
+    signature = program.graph_signature
+    names = {**signature.inputs_to_parameters, **signature.inputs_to_buffers}
+    values = {**program.state_dict, **program.constants}
+
+    exporter = _Exporter(name)
+    ids = {}
+
+    def weight_of(node):
+        if node.name not in names:
+            raise UnsupportedOperation(f"{node.name} must be a parameter of the model")
+        return values[names[node.name]]
+
+    def value_of(node):
+        if not isinstance(node, torch.fx.Node):
+            raise UnsupportedOperation(f"expected a tensor, got {node!r}")
+        if node.name in names:
+            return exporter.weight(names[node.name], weight_of(node))
+        return ids[node.name]
+
+    for node in program.graph.nodes:
+        if node.op == "placeholder":
+            if node.name in names:
+                continue  # Weights are added when first used, in the layout that use needs.
+            if node.meta["val"].dtype != torch.float32:
+                raise UnsupportedOperation(f"input {node.name} must be a 32-bit float tensor")
+            ids[node.name] = exporter.tensor(node.name, "input", node.meta["val"].shape)
+        elif node.op == "call_function":
+            ids[node.name] = _convert(exporter, node, value_of, weight_of)
+        elif node.op == "output":
+            for result in node.args[0]:
+                if exporter.tensors[value_of(result)]["kind"] != "intermediate":
+                    raise UnsupportedOperation("an output must be computed by the model")
+                exporter.tensors[ids[result.name]]["kind"] = "output"
+        else:
+            raise UnsupportedOperation(f"graph node '{node.op}' is not supported")
+
+    document = {
+        "format_version": FORMAT_VERSION,
+        "name": name,
+        "tensors": exporter.tensors,
+        "ops": exporter.ops,
+    }
+    return document, exporter.weights
+
+
+def _dump(document):
+    """One tensor or operation per line, so diffs and eyes can follow it."""
+    lines = ["{", f'"format_version": {document["format_version"]},']
+    lines.append(f'"name": {json.dumps(document["name"])},')
+    for key, end in (("tensors", ","), ("ops", "")):
+        rows = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in document[key])
+        lines.append(f'"{key}": [\n{rows}\n]{end}')
+    return "\n".join(lines + ["}"]) + "\n"
+
+
+def export_model(model, example, directory, name, samples=None):
+    """Writes model.json, weights.bin, and reference inputs and outputs.
+
+    `samples` is a list of inputs shaped like `example`. PyTorch's answers for
+    them are saved so the compiled model can be compared against them.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    document, weights = export_graph(model, example, name)
+    (directory / "model.json").write_text(_dump(document), encoding="utf-8")
+    with open(directory / "weights.bin", "wb") as file:
+        for data in weights:
+            file.write(data.astype("<f4").tobytes())
+
+    samples = [example] if samples is None else samples
+    with torch.no_grad():
+        outputs = [model(sample) for sample in samples]
+    for file_name, tensors in (("inputs.bin", samples), ("expected.bin", outputs)):
+        data = np.stack([t.detach().cpu().numpy() for t in tensors])
+        (directory / file_name).write_bytes(data.astype("<f4").tobytes())
+    return document
