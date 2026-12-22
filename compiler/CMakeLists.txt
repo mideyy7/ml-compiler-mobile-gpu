@@ -2,6 +2,7 @@ find_path(SHADERC_INCLUDE_DIR shaderc/shaderc.hpp REQUIRED)
 find_library(SHADERC_LIBRARY shaderc_shared REQUIRED)
 
 add_library(mlc_compiler STATIC
+  bundle/writer.cpp
   codegen/index.cpp
   codegen/kernel.cpp
   codegen/spirv.cpp
