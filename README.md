@@ -18,7 +18,7 @@ A milestone starts only once the previous check has passed.
 
 | # | Build | Done when | Status |
 |---|---|---|---|
-| 0 | Device check | A trivial shader is correct on the Tab A7 and a streamed Pixel 9, with timestamps on both | in progress |
+| 0 | Device check | A trivial shader is correct on the Tab A7 and a streamed Pixel 9, with timestamps on both | passed on the laptop and Tab A7, Pixel 9 pending |
 | 1 | IR, importer, verifier, export notebook | The MLP loads and prints with correct shapes | |
 | 2 | Shaders and laptop runtime | MLP outputs match PyTorch | |
 | 3 | Baseline | Unoptimised latency, dispatches and memory saved to CSV | |
