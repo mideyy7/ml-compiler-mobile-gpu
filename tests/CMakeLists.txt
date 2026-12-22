@@ -38,6 +38,11 @@ set_tests_properties(digit_mlp_compile PROPERTIES FIXTURES_SETUP digit_mlp)
 set_tests_properties(digit_mlp_matches_pytorch PROPERTIES FIXTURES_REQUIRED digit_mlp
   ENVIRONMENT "${gpu_environment}")
 
+# Only checks that the benchmark works. Two runs say nothing about speed.
+add_test(NAME benchmark_runs COMMAND mlc_bench ${digit_mlp_bundle} --config none --warmup 0 --runs 2
+  --csv ${CMAKE_CURRENT_BINARY_DIR}/bench_runs.csv --ops-csv ${CMAKE_CURRENT_BINARY_DIR}/bench_ops.csv)
+set_tests_properties(benchmark_runs PROPERTIES FIXTURES_REQUIRED digit_mlp)
+
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)
 function(add_python_test name file)
