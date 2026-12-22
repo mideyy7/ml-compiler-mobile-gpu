@@ -149,6 +149,10 @@ def export_graph(model, example, name):
         elif node.op == "call_function":
             ids[node.name] = _convert(exporter, node, value_of, weight_of, weight_name)
         elif node.op == "output":
+            results = [value_of(result) for result in node.args[0]]
+            if results != sorted(set(results)):
+                # The bundle lists outputs in the order they are computed.
+                raise UnsupportedOperation("outputs must differ and be in the order computed")
             for result in node.args[0]:
                 if exporter.tensors[value_of(result)]["kind"] != "intermediate":
                     raise UnsupportedOperation("an output must be computed by the model")
@@ -192,7 +196,7 @@ def export_model(model, example, directory, name, samples=None):
 
     samples = [_as_tuple(s) for s in ([example] if samples is None else samples)]
     with torch.no_grad():
-        outputs = [(model(*sample),) for sample in samples]
+        outputs = [_as_tuple(model(*sample)) for sample in samples]
     for file_name, rows in (("inputs.bin", samples), ("expected.bin", outputs)):
         with open(directory / file_name, "wb") as file:
             for tensor in (tensor for row in rows for tensor in row):

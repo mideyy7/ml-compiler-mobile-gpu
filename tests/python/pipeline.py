@@ -37,8 +37,10 @@ def run(directory, options=()):
     )
 
 
-def check_all(cases, directory):
+def check_all(cases, directory, options=()):
     """Checks many cases, given as {name: (model, inputs)}, and reports every failure.
+
+    `options` are passed to the compiler.
 
     PyTorch exports one at a time. Compiling and running happen side by side.
     """
@@ -46,6 +48,6 @@ def check_all(cases, directory):
     for name, (model, inputs) in cases.items():
         export_model(model, inputs, directory / name / "model", name)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {name: pool.submit(run, directory / name) for name in cases}
+        futures = {name: pool.submit(run, directory / name, options) for name in cases}
     problems = [f"{name}: {f.exception()}" for name, f in futures.items() if f.exception()]
     assert not problems, "\n".join(problems)

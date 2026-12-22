@@ -112,3 +112,21 @@ def test_saves_several_inputs_in_order(tmp_path):
     assert [t["kind"] for t in document["tensors"]] == ["input", "input", "output"]
     saved = np.fromfile(tmp_path / "inputs.bin", "<f4")
     np.testing.assert_array_equal(saved, np.concatenate([a.numpy().ravel(), b.numpy().ravel()]))
+
+
+def test_outputs_must_be_in_order(tmp_path):
+    class Two(nn.Module):
+        def __init__(self, swap):
+            super().__init__()
+            self.swap = swap
+
+        def forward(self, x):
+            first = x + 1.0
+            second = first * 2.0
+            return (second, first) if self.swap else (first, second)
+
+    x = torch.tensor([1.0, 2.0])
+    export_model(Two(False), x, tmp_path, "test")
+    assert np.fromfile(tmp_path / "expected.bin", "<f4").tolist() == [2, 3, 4, 6]
+    with pytest.raises(UnsupportedOperation, match="in the order computed"):
+        export_model(Two(True), x, tmp_path, "test")
