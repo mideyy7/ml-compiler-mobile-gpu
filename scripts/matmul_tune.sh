@@ -2,8 +2,11 @@
 # Compares MatMul tile and workgroup sizes on a connected Android device, and
 # writes results/matmul/<device>.csv.
 #
-# Usage: scripts/matmul_tune.sh [-s SERIAL] [-r REPEATS] [-t "TILING..."]
-#   -t  only these tilings, instead of the full sweep. For streamed devices.
+# Usage: scripts/matmul_tune.sh [-s SERIAL] [-r REPEATS] [-t "TILING..."] [-p | -u]
+#   -t  only these tilings, instead of the full sweep. For slow devices.
+#   -p  only prepare the bundles, in bundles/matmul/, without using a device.
+#   -u  use those bundles. Preparing takes over a minute, which is a waste of a
+#       streamed device.
 #
 # Everything is prepared before the device is touched.
 set -euo pipefail
@@ -12,11 +15,15 @@ cd "$(dirname "$0")/.."
 adb=(adb)
 repeats=2
 tilings=()
-while getopts "s:r:t:" option; do
+prepare=1
+measure=1
+while getopts "s:r:t:pu" option; do
   case "$option" in
     s) adb=(adb -s "$OPTARG") ;;
     r) repeats="$OPTARG" ;;
     t) read -ra tilings <<<"$OPTARG" ;;
+    p) measure=0 ;;
+    u) prepare=0 ;;
     *) exit 2 ;;
   esac
 done
@@ -37,15 +44,18 @@ shapes=(
 )
 
 source scripts/device_common.sh
-cmake -S . -B build >/dev/null
-cmake --build build -j --target matmul_sweep >/dev/null
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-mkdir "$work/sweep"
-for shape in "${shapes[@]}"; do
-  read -r size type <<<"$shape"
-  ./build/compiler/matmul_sweep "$work/sweep/$size" "$size" "$type" "${tilings[@]}"
-done
+work=bundles/matmul
+if ((prepare)); then
+  cmake -S . -B build >/dev/null
+  cmake --build build -j --target matmul_sweep >/dev/null
+  rm -rf "$work"
+  mkdir -p "$work/sweep"
+  for shape in "${shapes[@]}"; do
+    read -r size type <<<"$shape"
+    ./build/compiler/matmul_sweep "$work/sweep/$size" "$size" "$type" "${tilings[@]}"
+  done
+fi
+if ((!measure)); then exit 0; fi
 
 prepare_device
 cp "build-android-$abi/runtime/matmul_tune" "$work/sweep/"
