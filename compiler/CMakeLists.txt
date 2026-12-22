@@ -1,4 +1,5 @@
 add_library(mlc_compiler STATIC
+  import/importer.cpp
   import/json.cpp
   ir/graph.cpp
   ir/printer.cpp
