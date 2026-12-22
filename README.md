@@ -12,6 +12,12 @@ PyTorch model  -->  import -> IR -> fusion -> memory plan  -->  load bundle
   weights.bin                                                   write results.csv
 ```
 
+![Memory used by Gemma 3 270M with and without the compiler's passes](results/figures/gemma_memory.png)
+
+*Each block is one tensor: when it is needed, and where it lives. Without the passes Gemma
+needs 240 MB for its intermediate results. With them it needs 3.1 MB.
+[Notebook 02](notebooks/02_compiler_visuals.ipynb) draws this chart.*
+
 ## Milestones
 
 A milestone starts only once the previous check has passed.
