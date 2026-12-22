@@ -72,3 +72,10 @@ TEST(matmul_shares_a_broadcast_batch) {
   CHECK(contains(kernel, "uint b = (0u) * INNER * COLUMNS + column;"));
   CHECK((kernel.groups == std::array<uint32_t, 3>{16, 16, 4}));
 }
+
+TEST(generates_softmax) {
+  const Kernel kernel =
+      kernelFor(op(OpType::Softmax, {{"axis", int64_t{-1}}}), {{4, 20, 128}, {4, 20, 128}});
+  CHECK(contains(kernel, "const uint ROWS = 80u;"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{5, 1, 1}));
+}

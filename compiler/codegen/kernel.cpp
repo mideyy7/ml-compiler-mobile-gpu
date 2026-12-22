@@ -15,6 +15,9 @@ constexpr const char* kElementwise =
 constexpr const char* kMatMul =
 #include "matmul.glsl.inc"
     ;
+constexpr const char* kSoftmax =
+#include "softmax.glsl.inc"
+    ;
 
 // Every Vulkan device accepts at least this many workgroups per dimension.
 constexpr int64_t kMaxGroups = 65535;
@@ -61,6 +64,7 @@ class Generator {
       case OpType::MatMul:
         return matmul();
       case OpType::Softmax:
+        return softmax();
       case OpType::RmsNorm:
       case OpType::Reshape:
       case OpType::Transpose:
@@ -122,6 +126,14 @@ class Generator {
                    {"BATCH_A", broadcastIndex(batchOf(a), batch, "batch")},
                    {"BATCH_B", broadcastIndex(batchOf(b), batch, "batch")}},
                   {groupCount(columns, 8), groupCount(rows, 8), groupCount(elementCount(batch), 1)});
+  }
+
+  Kernel softmax() {
+    const int64_t size = outputShape_.back();
+    const int64_t rows = elementCount(outputShape_) / size;
+    bind(op_.inputs[0]);
+    return finish(kSoftmax, {{"ROWS", literal(rows)}, {"SIZE", literal(size)}},
+                  {groupCount(rows, 16), 1, 1});
   }
 
   Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups) {
