@@ -4,6 +4,20 @@ A C++20 compiler that turns PyTorch models into Vulkan compute shaders, with the
 goal of running Gemma 3 270M on a Pixel 9 GPU. It focuses on two optimisations,
 operator fusion and memory planning, and measures what each one gains.
 
+**It works: Gemma writes the same text as PyTorch, on the phone's GPU.** Before and after, both
+measured in one session on a Pixel 9:
+
+| | Baseline | Final |
+|---|---|---|
+| GPU time per pass over 128 tokens | 877 ms | **124 ms** (7.1x faster) |
+| Memory for intermediate results | 239.7 MB | **3.1 MB** (98.7% less) |
+| GPU dispatches | 604 | 532 |
+| Tokens identical to PyTorch | not run | 166 of 166, over 10 prompts |
+| Largest error in a final score | 0.00026 | 0.00038 |
+
+The memory planner saves the memory. The speed comes from a tiled MatMul tuned for the
+phone. Fusion removes 12% of the dispatches, but makes no real difference to speed.
+
 ```
 Colab                 Laptop (the compiler)                       Phone (the runtime)
 
@@ -34,7 +48,7 @@ A milestone starts only once the previous check has passed.
 | 7 | Android runtime | Vision transformer is correct on the Tab A7 | done |
 | 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | done |
 | 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | done |
-| 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
+| 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | done |
 
 ## Build and test
 
@@ -58,10 +72,11 @@ Compile it, run it on the GPU, and compare it with PyTorch's answers:
 ./build/runtime/mlc_run bundles/digit_mlp models/digit_mlp/inputs.bin models/digit_mlp/expected.bin
 ```
 
-Add `--fusion`, `--memory` or both to `mlc compile` to turn the passes on.
+Add `--fusion`, `--memory` or both to `mlc compile` to turn the passes on, and for example
+`--matmul 4x4@16x4` to tile every MatMul.
 
-`notebooks/01_export.ipynb` retrains and re-exports the models. It needs `torch`,
-`torchvision` and `matplotlib`.
+`notebooks/01_export.ipynb` retrains and re-exports the digit models, and exports Gemma. It
+needs `torch`, `torchvision` and `matplotlib`, and for Gemma what is listed below.
 
 To run Gemma 3 270M, accept its licence on
 [Hugging Face](https://huggingface.co/google/gemma-3-270m-it), log in with `hf auth login`,
@@ -75,6 +90,7 @@ the device with USB debugging on, and run:
 scripts/device_check.sh                   # is the GPU usable?
 scripts/device_models.sh digit_vit        # does a model match PyTorch? add -b to time it
 scripts/device_tests.sh                   # random operations and graphs
+scripts/matmul_tune.sh                    # which MatMul tiling is fastest?
 ```
 
 ## Measuring
@@ -86,11 +102,57 @@ makes it a short rehearsal.
 - Configurations are measured in turns within one session. The GPU changes its clock
   speed between sessions, by a factor of two on the Mac, so **only compare numbers from
   the same session**.
-- Laptop numbers are for development. Headline results will come from the Pixel 9.
+- Laptop numbers are for development. Headline results come from the Pixel 9.
+- `notebooks/03_benchmarks.ipynb` draws the Pixel 9 results from the committed CSVs.
 - Time per dispatch is measured in separate runs, because timing every dispatch slows
   the whole run down.
 
-### Gemma 3 270M on a Pixel 9
+### Tiled MatMul on a Pixel 9
+
+The naive MatMul computes one number per GPU thread. The tiled one computes a small block of
+the output per thread and reads four numbers at a time. `4x4@16x4` means blocks of 4 rows by
+4 columns, in workgroups of 16 by 4 threads.
+
+| Gemma 3 270M, second session | No passes | Both passes | Both, tiled `4x4@16x4` |
+|---|---|---|---|
+| GPU time per pass | 876.8 ms (876.5-877.0) | 880.5 ms (880.4-881.4) | 124.2 ms (123.8-124.2) |
+| of which MatMul | not split out | 849.9 ms | 93.2 ms |
+| Final scores outside the limits | 0 of 2,621,440 | 0 | 0 |
+| Tokens identical to Hugging Face | not run | not run | 166 of 166 |
+
+- **MatMul is 9.1 times faster, and a whole pass 7.1 times.** Writing one token takes 0.18 s.
+  MatMul still takes 75% of the time, and RMSNorm is next with 20%.
+- **This was probably another Pixel 9 than the one below**, because the graphics driver had
+  another version. The unoptimised model took 877 ms here and 666 ms there, so the two
+  sessions must not be mixed.
+- The passes alone did not help here: both together were 0.4% slower than none.
+- The tiled times are less steady: the 95th percentile was 162, 141 and 125 ms in the three
+  rounds. The other configurations stay within 2 ms of their median.
+
+**Do the best settings differ between the Pixel 9 and the Tab A7?** Yes. Both devices ran
+the same 77 settings on 13 sizes of matrix, twice, and every answer was right.
+
+| All of Gemma's MatMuls | Pixel 9 (Mali-G715) | Tab A7 (Adreno 610) |
+|---|---|---|
+| Naive | 9.3x the best | 5.1x the best |
+| Best setting | `4x4@16x4` | `4x8@8x4` |
+| With the other device's best | 90% slower | 21% slower |
+
+- **On the Pixel the block matters and the workgroup does not.** All seven workgroups are
+  within 3% of each other with 4x4 blocks, which is no more than the difference between
+  repeats. Blocks twice as large take about twice as long.
+- **On the Tab A7 both matter.** The best workgroup is 10% ahead of the next, and small
+  workgroups of 4x4 take up to twice as long.
+- **The likely reason is registers.** A Mali-G715 runs half as many threads once a shader
+  needs more than 32 registers ([Arm's data sheet](https://documentation-service.arm.com/static/6659a973876c8d213b7870b5)),
+  and a 4x8 block already needs 32 for its running sums. Qualcomm
+  [recommends 4x8 blocks](https://www.qualcomm.com/news/onq/2016/10/matrix-multiply-adreno-gpus-part-1-opencl-optimization)
+  for its older GPUs. This fits the measurements, but the registers were not counted.
+- **Tiling does not always help.** For square matrices of 64 and 128, the naive version is
+  the fastest on the Pixel. Gemma has none that small.
+- One setting is used for all of Gemma. Some matrices have a slightly faster one of their own.
+
+### The passes on a Pixel 9
 
 Mali-G715, Android 16, a real phone reached through Android Device Streaming. All 18 layers
 with the official weights and a fixed window of 128 tokens. Times are the middle one of 3
@@ -110,8 +172,9 @@ repeats, with the fastest and slowest in brackets. Each repeat is the median of 
 - **The memory planner cuts intermediate memory by 98.7%** together with fusion, and reaches
   the least possible.
 - **Fusion barely changes speed**: 0.4% of GPU time. MatMul takes 97% of the time, and
-  neither pass makes MatMul itself faster. Milestone 10 works on that.
-- On a Galaxy Tab A7 one pass takes about 10 s, from a quick check with a single run. Sent
+  neither pass makes MatMul itself faster. The tiled MatMul above does.
+- On a Galaxy Tab A7 one pass takes about 10 s, or 2.7 s with the best tiling for that
+  device, from a quick check with a single run. Sent
   as one piece of work, Gemma made that GPU reset without the driver reporting it, so the
   runtime now splits long work and checks that every part finished.
 
@@ -198,7 +261,7 @@ and so do 96 random operation cases and 30 random graphs.
   nothing clear on the MLP. Dispatches are cheap on this GPU, and MatMul takes 80% of the
   vision transformer's time per dispatch, against 33% on the Mac.
 - Differences in total time are within the noise.
-- A faster MatMul should matter far more on this device, which milestone 10 will test.
+- A faster MatMul matters far more, as Gemma shows above.
 
 ## Layout
 
