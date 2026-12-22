@@ -12,6 +12,9 @@ namespace {
 constexpr const char* kElementwise =
 #include "elementwise.glsl.inc"
     ;
+constexpr const char* kMatMul =
+#include "matmul.glsl.inc"
+    ;
 
 // Every Vulkan device accepts at least this many workgroups per dimension.
 constexpr int64_t kMaxGroups = 65535;
@@ -56,6 +59,7 @@ class Generator {
       case OpType::Gelu:
         return elementwise();
       case OpType::MatMul:
+        return matmul();
       case OpType::Softmax:
       case OpType::RmsNorm:
       case OpType::Reshape:
@@ -97,6 +101,27 @@ class Generator {
                   {{"COUNT", literal(count)},
                    {"SOURCE", broadcastIndex(shape(op_.inputs[0]), outputShape_, "i")}},
                   {groupCount(count, 64), 1, 1});
+  }
+
+  Kernel matmul() {
+    const auto batchOf = [](Shape s) {
+      s.resize(s.size() - 2);
+      return s;
+    };
+    const Shape& a = shape(op_.inputs[0]);
+    const Shape& b = shape(op_.inputs[1]);
+    const Shape batch = batchOf(outputShape_);
+    const int64_t rows = a[a.size() - 2];
+    const int64_t columns = b.back();
+    bind(op_.inputs[0]);
+    bind(op_.inputs[1]);
+    return finish(kMatMul,
+                  {{"ROWS", literal(rows)},
+                   {"COLUMNS", literal(columns)},
+                   {"INNER", literal(a.back())},
+                   {"BATCH_A", broadcastIndex(batchOf(a), batch, "batch")},
+                   {"BATCH_B", broadcastIndex(batchOf(b), batch, "batch")}},
+                  {groupCount(columns, 8), groupCount(rows, 8), groupCount(elementCount(batch), 1)});
   }
 
   Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups) {

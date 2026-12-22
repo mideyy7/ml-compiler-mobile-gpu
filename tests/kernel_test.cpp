@@ -58,3 +58,17 @@ TEST(rejects_dispatches_that_are_too_large) {
   const Shape huge = {int64_t{65535} * 64 + 1};
   CHECK_THROWS(kernelFor(op(OpType::Add), {huge, huge, huge}), "more than Vulkan guarantees");
 }
+
+TEST(generates_matmul) {
+  const Kernel kernel = kernelFor(op(OpType::MatMul), {{1, 784}, {784, 128}, {1, 128}});
+  CHECK(contains(kernel, "const uint INNER = 784u;"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{16, 1, 1}));
+}
+
+TEST(matmul_shares_a_broadcast_batch) {
+  const Kernel kernel =
+      kernelFor(op(OpType::MatMul), {{1, 4, 128, 256}, {1, 1, 256, 128}, {1, 4, 128, 128}});
+  CHECK(contains(kernel, "uint a = ((batch) * ROWS + row) * INNER;"));
+  CHECK(contains(kernel, "uint b = (0u) * INNER * COLUMNS + column;"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{16, 16, 4}));
+}
