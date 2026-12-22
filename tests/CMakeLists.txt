@@ -15,8 +15,11 @@ add_unit_test(json_test)
 add_unit_test(compare_test)
 add_unit_test(stats_test)
 add_unit_test(importer_test)
+add_unit_test(fusion_test)
 add_unit_test(digit_mlp_test)
-target_compile_definitions(digit_mlp_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models")
+foreach(test fusion_test digit_mlp_test)
+  target_compile_definitions(${test} PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models")
+endforeach()
 
 # Compiles a model and loads the result, so writer and loader cannot drift apart.
 add_unit_test(bundle_test)

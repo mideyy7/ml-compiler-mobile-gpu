@@ -12,6 +12,7 @@ add_library(mlc_compiler STATIC
   ir/shape.cpp
   ir/shape_inference.cpp
   ir/verifier.cpp
+  passes/fusion.cpp
   passes/memory_plan.cpp
 )
 target_include_directories(mlc_compiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
