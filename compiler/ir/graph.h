@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -49,12 +50,29 @@ struct FusedStep {
   int operand = -1;  // For Add and Mul: position of the other operand in Op::inputs.
 };
 
+// How a tiled MatMul divides its work. Without one, a MatMul is naive: each
+// invocation computes a single output element.
+struct MatMulTiling {
+  int64_t rows;          // Output elements that one invocation computes...
+  int64_t columns;       // ...always a multiple of 4, the width of a read.
+  int64_t groupColumns;  // Invocations in a workgroup, across the columns...
+  int64_t groupRows;     // ...and down the rows.
+
+  bool operator==(const MatMulTiling&) const = default;
+};
+
+// Written as ROWSxCOLUMNS@GROUP_COLUMNSxGROUP_ROWS, for example "4x8@8x8".
+std::string toString(const MatMulTiling& tiling);
+// Throws if the text is malformed or some Vulkan device could not run it.
+MatMulTiling parseTiling(const std::string& text);
+
 struct Op {
   OpType type;
   std::vector<TensorId> inputs;  // The operation's own inputs, then those of fused steps.
   TensorId output = -1;
   std::map<std::string, Attribute> attributes;
   std::vector<FusedStep> fused = {};
+  std::optional<MatMulTiling> tiling = {};  // MatMul only.
 
   // For example "MatMul+Add+GELU".
   std::string label() const;

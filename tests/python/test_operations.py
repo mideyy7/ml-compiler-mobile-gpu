@@ -145,3 +145,34 @@ def test_operation(tmp_path, name):
     cases = {f"{name}-{i}": random_case(name, i) for i in range(CASES)}
     export_all(cases, tmp_path)
     run_all(cases, tmp_path)
+
+
+TILINGS = ["1x4@16x4", "2x4@8x8", "3x12@5x3", "4x4@8x8", "4x8@8x4", "8x16@2x16"]
+
+
+def tiled_case(number):
+    """A MatMul whose sizes are often, but not always, multiples of 4 or of a tile."""
+    rng = random.Random(f"tiled-{number}")
+    torch.manual_seed(rng.randrange(2**31))
+    rows, inner, columns = (
+        rng.randint(1, 20) * rng.choice([1, 4, 4]) for _ in range(3)
+    )
+    if number % 2:
+        model = HalfWeight(rng)
+        model.inner = inner
+        weight = values(rng, [inner, columns]).to(torch.bfloat16).float()
+        model.weight = nn.Parameter(weight)
+        return model, (values(rng, [rng.randint(1, 3), rows, inner]),)
+    a, b = values(rng, [2, 1, rows, inner]), values(rng, [3, inner, columns])
+    bias = values(rng, [columns])
+    # With fusion on, the last steps run inside the MatMul's shader.
+    return Apply(
+        lambda a, b, bias: nn.functional.gelu(torch.matmul(a, b) + bias, approximate="tanh")
+    ), (a, b, bias)
+
+
+@pytest.mark.parametrize("tiling", TILINGS)
+def test_tiled_matmul(tmp_path, tiling):
+    cases = {f"tiled-{i}": tiled_case(i) for i in range(2 * CASES)}
+    export_all(cases, tmp_path)
+    run_all(cases, tmp_path, options=("--fusion", "--matmul", tiling))

@@ -1,5 +1,6 @@
 #include "codegen/kernel.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <map>
 #include <sstream>
@@ -16,6 +17,9 @@ constexpr const char* kElementwise =
     ;
 constexpr const char* kMatMul =
 #include "matmul.glsl.inc"
+    ;
+constexpr const char* kMatMulTiled =
+#include "matmul_tiled.glsl.inc"
     ;
 constexpr const char* kRmsNorm =
 #include "rmsnorm.glsl.inc"
@@ -183,16 +187,126 @@ class Generator {
     const Shape batch = batchOf(outputShape_);
     const int64_t rows = a[a.size() - 2];
     const int64_t columns = b.back();
+    const int64_t inner = a.back();
+    const int64_t work = elementCount(outputShape_) * inner;
+    const uint32_t batches = groupCount(elementCount(batch), 1);
+    Values values = {{"ROWS", literal(rows)},
+                     {"COLUMNS", literal(columns)},
+                     {"INNER", literal(inner)},
+                     {"BATCH_A", broadcastIndex(batchOf(a), batch, "batch")},
+                     {"BATCH_B", broadcastIndex(batchOf(b), batch, "batch")}};
     bind(op_.inputs[0]);
     bind(op_.inputs[1]);
-    return finish(kMatMul,
-                  {{"ROWS", literal(rows)},
-                   {"COLUMNS", literal(columns)},
-                   {"INNER", literal(a.back())},
-                   {"BATCH_A", broadcastIndex(batchOf(a), batch, "batch")},
-                   {"BATCH_B", broadcastIndex(batchOf(b), batch, "batch")}},
-                  {groupCount(columns, 8), groupCount(rows, 8), groupCount(elementCount(batch), 1)},
-                  elementCount(outputShape_) * a.back());
+    if (!op_.tiling) {
+      return finish(kMatMul, values, {groupCount(columns, 8), groupCount(rows, 8), batches}, work);
+    }
+
+    // A tile, or a workgroup, larger than the output would only waste work.
+    MatMulTiling t = *op_.tiling;
+    t.rows = std::min(t.rows, rows);
+    t.columns = std::min(t.columns, (columns + 3) / 4 * 4);
+    t.groupRows = std::min(t.groupRows, (rows + t.rows - 1) / t.rows);
+    t.groupColumns = std::min(t.groupColumns, (columns + t.columns - 1) / t.columns);
+    // Four neighbours can be read at once if every row starts at a multiple of 4.
+    wideInputs_ = {inner % 4 == 0, columns % 4 == 0};
+    wideOutput_ = columns % 4 == 0;
+    values.insert({{"TILE_ROWS", literal(t.rows)},
+                   {"TILE_COLUMNS", literal(t.columns)},
+                   {"GROUP_ROWS", std::to_string(t.groupRows)},
+                   {"GROUP_COLUMNS", std::to_string(t.groupColumns)}});
+    writeTile(t, rows, columns, inner, values);
+    return finish(kMatMulTiled, values,
+                  {groupCount(columns, t.columns * t.groupColumns),
+                   groupCount(rows, t.rows * t.groupRows), batches},
+                  work);
+  }
+
+  // Writes out the arithmetic of one tile. Its elements are held in vectors of
+  // four, `sumR_V` for row R. Positions past the edge of the output read the last
+  // row or column again, and are not written.
+  static void writeTile(const MatMulTiling& t, int64_t rows, int64_t columns, int64_t inner,
+                        Values& values) {
+    const auto s = [](int64_t value) { return std::to_string(value); };
+    const int64_t vectors = t.columns / 4;
+    const bool wideB = columns % 4 == 0;
+    const bool wholeRows = rows % t.rows == 0;
+    const bool wholeColumns = columns % t.columns == 0;
+    std::string setup, body, tail, write;
+
+    for (int64_t r = 0; r < t.rows; ++r) {
+      const std::string at = "row + " + literal(r);
+      setup += "  uint a" + s(r) + " = a + " +
+               (wholeRows ? "(" + at + ")" : "min(" + at + ", ROWS - 1u)") + " * INNER;\n";
+      for (int64_t v = 0; v < vectors; ++v) {
+        setup += "  vec4 sum" + s(r) + "_" + s(v) + " = vec4(0.0);\n";
+      }
+    }
+    for (int64_t v = 0; v < vectors; ++v) {
+      const std::string at = "column + " + literal(4 * v);
+      if (wideB) {
+        setup += "  uint c" + s(v) + " = " +
+                 (wholeColumns ? at : "min(" + at + ", COLUMNS - 4u)") + ";\n";
+      } else {
+        setup += "  uvec4 c" + s(v) + " = min(uvec4(" + at + ") + uvec4(0u, 1u, 2u, 3u), " +
+                 "uvec4(COLUMNS - 1u));\n";
+      }
+    }
+
+    // Adds one row of B, at `k + step`, times one value from each row of A.
+    const auto addRow = [&](std::string& code, int64_t step, const auto& valueOfA) {
+      code += "    { uint line = b + (k + " + literal(step) + ") * COLUMNS;\n";
+      for (int64_t v = 0; v < vectors; ++v) {
+        const std::string c = "c" + s(v);
+        code += "      vec4 b" + s(v) + " = " +
+                (wideB ? "wide1(line + " + c + ")"
+                       : "vec4(in1(line + " + c + ".x), in1(line + " + c + ".y), in1(line + " + c +
+                             ".z), in1(line + " + c + ".w))") +
+                ";\n";
+      }
+      for (int64_t r = 0; r < t.rows; ++r) {
+        for (int64_t v = 0; v < vectors; ++v) {
+          code += "      sum" + s(r) + "_" + s(v) + " += " + valueOfA(r) + " * b" + s(v) + ";\n";
+        }
+      }
+      code += "    }\n";
+    };
+    for (int64_t r = 0; r < t.rows; ++r) {
+      const std::string i = "a" + s(r) + " + k";
+      body += "    vec4 x" + s(r) + " = " +
+              (inner % 4 == 0 ? "wide0(" + i + ")"
+                              : "vec4(in0(" + i + "), in0(" + i + " + 1u), in0(" + i +
+                                    " + 2u), in0(" + i + " + 3u))") +
+              ";\n";
+    }
+    for (int64_t step = 0; step < 4; ++step) {
+      addRow(body, step, [&](int64_t r) {
+        return "x" + s(r) + "." + std::string(1, "xyzw"[static_cast<std::size_t>(step)]);
+      });
+    }
+    addRow(tail, 0, [&](int64_t r) { return "in0(a" + s(r) + " + k)"; });
+
+    for (int64_t r = 0; r < t.rows; ++r) {
+      write += wholeRows ? "  {" : "  if (row + " + literal(r) + " < ROWS) {";
+      write += " uint line = start + (row + " + literal(r) + ") * COLUMNS + column;\n";
+      for (int64_t v = 0; v < vectors; ++v) {
+        const std::string sum = "sum" + s(r) + "_" + s(v);
+        if (wideB) {
+          write += wholeColumns ? "    { " : "    if (column + " + literal(4 * v) + " < COLUMNS) { ";
+          write += "uint i = line + " + literal(4 * v) + "; result[i >> 2] = vec4(finish(" + sum +
+                   ".x, i), finish(" + sum + ".y, i + 1u), finish(" + sum + ".z, i + 2u), finish(" +
+                   sum + ".w, i + 3u)); }\n";
+          continue;
+        }
+        for (int64_t c = 0; c < 4; ++c) {
+          const std::string i = literal(4 * v + c);
+          write += "    if (column + " + i + " < COLUMNS) result[line + " + i + "] = finish(" + sum +
+                   "." + std::string(1, "xyzw"[static_cast<std::size_t>(c)]) + ", line + " + i +
+                   ");\n";
+        }
+      }
+      write += "  }\n";
+    }
+    values.insert({{"SETUP", setup}, {"BODY", body}, {"TAIL", tail}, {"WRITE", write}});
   }
 
   Kernel softmax() {
@@ -211,6 +325,10 @@ class Generator {
     for (std::size_t i = 0; i < inputs_.size(); ++i) {
       const std::string n = std::to_string(i);
       const bool half = graph_.tensor(inputs_[i]).type == DataType::BF16;
+      if (i < wideInputs_.size() && wideInputs_[i]) {
+        bindings += wideBinding(n, half);
+        continue;
+      }
       bindings += "layout(std430, set = 0, binding = " + n + ") readonly buffer In" + n + " { " +
                   (half ? "uint" : "float") + " data" + n + "[]; };\n" + "float in" + n +
                   "(uint i) { return ";
@@ -220,7 +338,8 @@ class Generator {
                        : "data" + n + "[i]; }\n";
     }
     bindings += "layout(std430, set = 0, binding = " + std::to_string(inputs_.size()) +
-                ") writeonly buffer Result { float result[]; };\n";
+                ") writeonly buffer Result { " + (wideOutput_ ? "vec4" : "float") +
+                " result[]; };\n";
     values["BINDINGS"] = bindings;
 
     std::string code;
@@ -238,12 +357,31 @@ class Generator {
     return {fill(text, values), groups, inputs_, op_.output, work};
   }
 
+  // An input that is read four values at a time, by wideN(i), where i is a multiple
+  // of 4. inN(i) still reads a single value.
+  static std::string wideBinding(const std::string& n, bool half) {
+    const std::string data = "data" + n;
+    std::string code = "layout(std430, set = 0, binding = " + n + ") readonly buffer In" + n +
+                       " { " + (half ? "uvec2 " : "vec4 ") + data + "[]; };\n";
+    if (half) {
+      code += "vec4 wide" + n + "(uint i) { uvec2 w = " + data + "[i >> 2]; return " +
+              "uintBitsToFloat(uvec4(w.x << 16, w.x & 0xffff0000u, w.y << 16, w.y & 0xffff0000u)); }\n";
+      code += "float in" + n + "(uint i) { return wide" + n + "(i)[i & 3u]; }\n";
+    } else {
+      code += "vec4 wide" + n + "(uint i) { return " + data + "[i >> 2]; }\n";
+      code += "float in" + n + "(uint i) { return " + data + "[i >> 2][i & 3u]; }\n";
+    }
+    return code;
+  }
+
   const Graph& graph_;
   const Op& op_;
   const Shape& outputShape_;
   std::vector<TensorId> inputs_;
   std::string steps_;
   bool usesGelu_ = false;
+  std::vector<bool> wideInputs_;  // By binding. Missing means no.
+  bool wideOutput_ = false;
 };
 
 }  // namespace

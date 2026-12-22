@@ -1,5 +1,6 @@
 #include "ir/graph.h"
 
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -37,6 +38,25 @@ TensorKind parseTensorKind(const std::string& name) {
 }
 OpType parseOpType(const std::string& name) {
   return parse<OpType>(kOpTypes, name, "operation");
+}
+
+std::string toString(const MatMulTiling& t) {
+  return std::to_string(t.rows) + "x" + std::to_string(t.columns) + "@" +
+         std::to_string(t.groupColumns) + "x" + std::to_string(t.groupRows);
+}
+
+MatMulTiling parseTiling(const std::string& text) {
+  MatMulTiling t{};
+  char x1 = 0, at = 0, x2 = 0;
+  std::istringstream in(text);
+  in >> t.rows >> x1 >> t.columns >> at >> t.groupColumns >> x2 >> t.groupRows;
+  // 128 is the largest workgroup that every Vulkan device accepts.
+  const bool valid = in && toString(t) == text && t.rows >= 1 && t.rows <= 16 && t.columns >= 4 &&
+                     t.columns <= 64 && t.columns % 4 == 0 && t.groupColumns >= 1 &&
+                     t.groupRows >= 1 && t.groupColumns <= 128 && t.groupRows <= 128 &&
+                     t.groupColumns * t.groupRows <= 128;
+  if (!valid) throw std::runtime_error("'" + text + "' is not a MatMul tiling such as 4x8@8x8");
+  return t;
 }
 
 std::string Op::label() const {

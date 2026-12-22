@@ -131,3 +131,26 @@ TEST(expands_bf16_weights_as_they_are_read) {
   CHECK(contains(kernel, "float data0[]"));
   CHECK(contains(kernel, "uint data1[]"));
 }
+
+TEST(generates_a_tiled_matmul) {
+  Op matmul = op(OpType::MatMul);
+  matmul.tiling = parseTiling("4x8@8x4");
+  const Kernel even = kernelFor(matmul, {{128, 640}, {640, 2048}, {128, 2048}});
+  CHECK((even.groups == std::array<uint32_t, 3>{32, 8, 1}));
+  CHECK(even.work == int64_t{128} * 640 * 2048);
+  CHECK(contains(even, "vec4 data0[]") && contains(even, "vec4 data1[]"));
+  CHECK(contains(even, "vec4 result[]"));
+  CHECK(!contains(even, "min("));  // Nothing can reach past the edge.
+
+  // Sizes that are not multiples of 4 fall back to single reads.
+  const Kernel odd = kernelFor(matmul, {{3, 5}, {5, 7}, {3, 7}});
+  CHECK((odd.groups == std::array<uint32_t, 3>{1, 1, 1}));
+  CHECK(contains(odd, "float data0[]") && contains(odd, "float result[]"));
+}
+
+TEST(reads_and_writes_tilings_as_text) {
+  CHECK(toString(parseTiling("4x8@16x2")) == "4x8@16x2");
+  for (const char* bad : {"", "4x8", "4x6@8x8", "0x4@8x8", "4x8@16x16", "4x8@8x8 ", "4x8@-1x8"}) {
+    CHECK_THROWS(parseTiling(bad), "is not a MatMul tiling");
+  }
+}
