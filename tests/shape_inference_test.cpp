@@ -49,3 +49,18 @@ TEST(rms_norm_needs_a_matching_scale) {
   CHECK_THROWS(inferShape(norm, {{1, 128, 640}, {128}}), "does not match the last dimension");
   CHECK_THROWS(inferShape(op(OpType::RmsNorm, {{"eps", -1.0}}), {{4}, {4}}), "not be negative");
 }
+
+TEST(reshape_keeps_the_element_count) {
+  CHECK((inferShape(op(OpType::Reshape, {{"shape", Shape{1, 784}}}), {{1, 28, 28}}) ==
+         Shape{1, 784}));
+  CHECK_THROWS(inferShape(op(OpType::Reshape, {{"shape", Shape{1, 700}}}), {{1, 28, 28}}),
+               "cannot turn [1, 28, 28] into [1, 700]");
+}
+
+TEST(transpose_reorders_dimensions) {
+  CHECK((inferShape(op(OpType::Transpose, {{"perm", Shape{0, 2, 1, 3}}}), {{1, 128, 4, 256}}) ==
+         Shape{1, 4, 128, 256}));
+  CHECK_THROWS(inferShape(op(OpType::Transpose, {{"perm", Shape{0, 0}}}), {{2, 3}}), "reorder");
+  CHECK_THROWS(inferShape(op(OpType::Transpose, {{"perm", Shape{0, 2}}}), {{2, 3}}), "reorder");
+  CHECK_THROWS(inferShape(op(OpType::Transpose, {{"perm", Shape{0}}}), {{2, 3}}), "reorder");
+}

@@ -84,11 +84,35 @@ Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
       if (!(op.attribute<double>("eps") >= 0)) fail(op, "eps must not be negative");
       return inputs[0];
     }
-    case OpType::Reshape:
-    case OpType::Transpose:
-      break;
+    case OpType::Reshape: {
+      expectInputs(op, inputs, 1);
+      const Shape& shape = op.attribute<Shape>("shape");
+      if (elementCount(shape) != elementCount(inputs[0])) {
+        fail(op, "cannot turn " + toString(inputs[0]) + " into " + toString(shape));
+      }
+      return shape;
+    }
+    case OpType::Transpose: {
+      // perm[i] says which input dimension becomes output dimension i.
+      expectInputs(op, inputs, 1);
+      const std::vector<int64_t>& perm = op.attribute<std::vector<int64_t>>("perm");
+      std::vector<int64_t> sorted = perm;
+      std::sort(sorted.begin(), sorted.end());
+      bool valid = perm.size() == inputs[0].size();
+      for (std::size_t i = 0; valid && i < sorted.size(); ++i) {
+        valid = sorted[i] == static_cast<int64_t>(i);
+      }
+      if (!valid) {
+        fail(op, "perm " + toString(perm) + " does not reorder " + toString(inputs[0]));
+      }
+      Shape result(perm.size());
+      for (std::size_t i = 0; i < perm.size(); ++i) {
+        result[i] = inputs[0][static_cast<std::size_t>(perm[i])];
+      }
+      return result;
+    }
   }
-  fail(op, "shape inference is not written yet");
+  fail(op, "unknown operation");
 }
 
 }  // namespace mlc
