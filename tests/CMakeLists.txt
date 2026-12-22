@@ -7,3 +7,4 @@ function(add_unit_test name)
 endfunction()
 
 add_unit_test(shape_test)
+add_unit_test(graph_test)
