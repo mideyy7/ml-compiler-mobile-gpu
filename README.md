@@ -25,7 +25,7 @@ A milestone starts only once the previous check has passed.
 | 4 | Fusion | Tests pass, fewer dispatches, new timings | done |
 | 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | done |
 | 6 | Vision transformer | Matches PyTorch with passes on and off | done |
-| 7 | Android runtime | Vision transformer is correct on the Tab A7 | |
+| 7 | Android runtime | Vision transformer is correct on the Tab A7 | done |
 | 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | |
 | 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | |
 | 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
@@ -58,7 +58,13 @@ Add `--fusion`, `--memory` or both to `mlc compile` to turn the passes on.
 `torchvision` and `matplotlib`.
 
 For an Android device, install `android-platform-tools` and `android-ndk`, connect
-the device with USB debugging on, and run `scripts/device_check.sh`.
+the device with USB debugging on, and run:
+
+```bash
+scripts/device_check.sh                   # is the GPU usable?
+scripts/device_models.sh digit_vit        # does a model match PyTorch? add -b to time it
+scripts/device_tests.sh                   # random operations and graphs
+```
 
 ## Measuring
 
@@ -105,6 +111,34 @@ Each repeat is the median of 100 runs. The Mac was on mains power.
   again without setting it again.
 - Reshape and Transpose only copy data, yet take about a third of the vision transformer's
   time per dispatch, and more once other operations are fused. Neither pass removes them.
+
+### Development results on a Galaxy Tab A7
+
+Adreno 610, Android 12, on mains power, measured in the same way. Memory is the same as
+above, because the compiler decides it. Both models match PyTorch in every configuration,
+and so do 96 random operation cases and 30 random graphs.
+
+**Digit vision transformer**
+
+| | No passes | Fusion | Memory | Both |
+|---|---|---|---|---|
+| Dispatches | 63 | 48 | 63 | 48 |
+| GPU time | 3711 us (3710-3712) | 3633 us (3632-3635) | 3682 us (3681-3698) | 3622 us (3612-3625) |
+| Total time, with CPU overhead | 5328 us (5072-5349) | 5092 us (5059-5205) | 5117 us (5035-5340) | 5165 us (4965-5369) |
+
+**Digit MLP**
+
+| | No passes | Fusion | Memory | Both |
+|---|---|---|---|---|
+| Dispatches | 9 | 4 | 9 | 4 |
+| GPU time | 1533 us (1531-1537) | 1527 us (1527-1529) | 1536 us (1533-1536) | 1528 us (1491-1532) |
+| Total time, with CPU overhead | 3013 us (2947-3194) | 3054 us (2766-3286) | 3123 us (3102-3149) | 2881 us (2820-2947) |
+
+- **Fusion barely changes speed here**: about 2% of GPU time on the vision transformer and
+  nothing clear on the MLP. Dispatches are cheap on this GPU, and MatMul takes 80% of the
+  vision transformer's time per dispatch, against 33% on the Mac.
+- Differences in total time are within the noise.
+- A faster MatMul should matter far more on this device, which milestone 10 will test.
 
 ## Layout
 

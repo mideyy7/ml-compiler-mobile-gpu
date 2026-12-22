@@ -1,0 +1,13 @@
+device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,tensor_bytes_without_reuse,tensor_bytes_lower_bound,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
+Adreno (TM) 610,digit_vit,none,1,2149539840,Android 12,mains,20,100,63,272128,272128,23808,3710.83,3728.02,5328.02,5840.42
+Adreno (TM) 610,digit_vit,fusion,1,2149539840,Android 12,mains,20,100,48,198144,198144,23808,3632.71,3647.76,5205.16,5838.65
+Adreno (TM) 610,digit_vit,memory,1,2149539840,Android 12,mains,20,100,63,23808,272128,23808,3682.19,3712.4,5035.1,5691.88
+Adreno (TM) 610,digit_vit,both,1,2149539840,Android 12,mains,20,100,48,23808,198144,23808,3622.03,3651.61,5165.42,6619.53
+Adreno (TM) 610,digit_vit,fusion,2,2149539840,Android 12,mains,20,100,48,198144,198144,23808,3634.74,3648.02,5091.82,5568.96
+Adreno (TM) 610,digit_vit,memory,2,2149539840,Android 12,mains,20,100,63,23808,272128,23808,3680.99,3712.19,5116.98,6930.78
+Adreno (TM) 610,digit_vit,both,2,2149539840,Android 12,mains,20,100,48,23808,198144,23808,3624.74,3649.69,4964.84,5859.53
+Adreno (TM) 610,digit_vit,none,2,2149539840,Android 12,mains,20,100,63,272128,272128,23808,3711.51,3740.1,5072.08,5761.72
+Adreno (TM) 610,digit_vit,memory,3,2149539840,Android 12,mains,20,100,63,23808,272128,23808,3697.97,3710.36,5340,5992.34
+Adreno (TM) 610,digit_vit,both,3,2149539840,Android 12,mains,20,100,48,23808,198144,23808,3612.29,3628.59,5369.43,5784.95
+Adreno (TM) 610,digit_vit,none,3,2149539840,Android 12,mains,20,100,63,272128,272128,23808,3710.36,3733.65,5348.96,5771.93
+Adreno (TM) 610,digit_vit,fusion,3,2149539840,Android 12,mains,20,100,48,198144,198144,23808,3631.87,3649.06,5058.96,5600.1

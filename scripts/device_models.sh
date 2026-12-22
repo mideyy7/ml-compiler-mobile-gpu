@@ -63,9 +63,11 @@ done
     done
   done
   if ((bench)); then
+    power=battery
+    if "${adb[@]}" shell dumpsys battery | grep -q 'powered: true'; then power=mains; fi
     echo "temperature() { dumpsys battery | grep temperature; }"
     for name in "$@"; do
-      run="--os 'Android $android' --power device"
+      run="--os 'Android $android' --power $power"
       echo "temperature"
       # The first process after a pause runs with a slower GPU clock. Throw it away.
       echo "./mlc_bench $name/none --config none --repeat 0 $run --csv cold --ops-csv cold_ops >/dev/null"
