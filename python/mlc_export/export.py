@@ -135,7 +135,11 @@ def export_graph(model, example, name):
     model = model.eval()
     program = torch.export.export(model, _as_tuple(example))
     signature = program.graph_signature
-    names = {**signature.inputs_to_parameters, **signature.inputs_to_buffers}
+    names = {
+        **signature.inputs_to_parameters,
+        **signature.inputs_to_buffers,
+        **signature.inputs_to_lifted_tensor_constants,  # Tensors kept as plain attributes.
+    }
     values = {**program.state_dict, **program.constants}
 
     exporter = _Exporter(name)

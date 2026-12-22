@@ -147,3 +147,16 @@ def test_stores_bf16_only_when_nothing_is_lost(tmp_path):
     exact.weight.data[0, 0] = 1 + 2**-20
     document = export_model(exact, torch.randn(1, 3), tmp_path, "test")
     assert next(t for t in document["tensors"] if t["kind"] == "weight")["dtype"] == "f32"
+
+
+def test_plain_tensor_attributes_are_weights(tmp_path):
+    class Offset(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.offset = torch.tensor([1.0, 2.0])  # Neither a parameter nor a buffer.
+
+        def forward(self, x):
+            return x + self.offset
+
+    document = export_model(Offset(), torch.zeros(2), tmp_path, "test")
+    assert [t["kind"] for t in document["tensors"]] == ["input", "weight", "output"]
