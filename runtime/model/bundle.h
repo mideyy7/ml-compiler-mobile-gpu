@@ -19,6 +19,12 @@ struct Bundle {
     std::string name;
     Region region;
   };
+  struct Weight {
+    std::string name;
+    std::string type;  // "f32" or "bf16".
+    std::vector<int64_t> shape;
+    Region region;
+  };
   struct Dispatch {
     std::string name;    // The operation, for example "MatMul".
     std::string output;  // The tensor it computes.
@@ -36,6 +42,7 @@ struct Bundle {
   int64_t weightsBytes;
   std::vector<Port> inputs;
   std::vector<Port> outputs;
+  std::vector<Weight> weights;  // For uses outside the shaders, such as embedding lookup.
   std::vector<std::vector<uint32_t>> shaders;
   std::vector<Dispatch> dispatches;
   std::filesystem::path weightsFile;

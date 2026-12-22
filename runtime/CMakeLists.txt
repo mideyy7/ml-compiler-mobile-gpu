@@ -25,6 +25,9 @@ target_link_libraries(mlc_run PRIVATE mlc_runtime)
 add_executable(mlc_bench tools/mlc_bench.cpp)
 target_link_libraries(mlc_bench PRIVATE mlc_runtime)
 
+add_executable(gemma_generate tools/gemma_generate.cpp)
+target_link_libraries(gemma_generate PRIVATE mlc_runtime)
+
 if(NOT ANDROID)
   add_test(NAME device_check COMMAND device_check --validate)
   if(APPLE)

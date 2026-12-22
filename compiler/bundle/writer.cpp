@@ -121,13 +121,21 @@ void writeBundle(const Graph& graph, const MemoryPlan& plan,
     return out.str();
   };
 
+  std::ostringstream weights;
+  for (const Tensor& tensor : graph.tensors) {
+    if (tensor.kind != TensorKind::Weight) continue;
+    weights << (weights.tellp() > 0 ? ",\n" : "") << "  {\"name\": " << quoted(tensor.name)
+            << ", \"dtype\": " << quoted(toString(tensor.type)) << ", \"shape\": "
+            << toString(tensor.shape) << ", \"region\": " << region(tensor.id) << "}";
+  }
+
   std::ofstream json = create(directory / "bundle.json");
   json << "{\n\"format_version\": 1,\n\"name\": " << quoted(graph.name)
        << ",\n\"tensors_bytes\": " << plan.bytes
        << ",\n\"tensors_bytes_without_reuse\": " << planWithoutReuse(graph).bytes
        << ",\n\"tensors_bytes_lower_bound\": " << largestLiveBytes(graph) << ",\n\"weights_bytes\": " << weightsBytes
        << ",\n\"inputs\": [\n" << ports(TensorKind::Input) << "\n],\n\"outputs\": [\n"
-       << ports(TensorKind::Output) << "\n],\n\"shaders\": [\n" << shaders.str()
+       << ports(TensorKind::Output) << "\n],\n\"weights\": [\n" << weights.str() << "\n],\n\"shaders\": [\n" << shaders.str()
        << "\n],\n\"dispatches\": [\n" << dispatches.str() << "\n]\n}\n";
   finish(json, directory / "bundle.json");
 }

@@ -63,6 +63,20 @@ Bundle loadBundle(const std::filesystem::path& directory) {
   bundle.inputs = parsePorts(json.at("inputs"), bundle);
   bundle.outputs = parsePorts(json.at("outputs"), bundle);
 
+  for (const Json& item : json.at("weights").asArray()) {
+    Bundle::Weight weight{item.at("name").asString(), item.at("dtype").asString(), {},
+                          parseRegion(item.at("region"), bundle)};
+    int64_t elements = 1;
+    for (const Json& size : item.at("shape").asArray()) {
+      weight.shape.push_back(size.asInteger());
+      elements *= weight.shape.back();
+    }
+    check(weight.type == "f32" || weight.type == "bf16", "a weight has an unknown type");
+    check(elements > 0 && elements <= weight.region.bytes / (weight.type == "f32" ? 4 : 2),
+          "a weight does not fit its region");
+    bundle.weights.push_back(std::move(weight));
+  }
+
   const std::string code = readFile(directory / "shaders.bin");
   for (const Json& item : json.at("shaders").asArray()) {
     const int64_t offset = item.at("offset").asInteger();

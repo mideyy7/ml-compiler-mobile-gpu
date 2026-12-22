@@ -26,6 +26,11 @@ class Model {
 
   std::vector<float> output(std::size_t index) const;
 
+  // Copies part of the weights buffer, for uses outside the shaders.
+  void readWeights(int64_t offset, void* data, std::size_t bytes) const {
+    weights_.read(data, bytes, static_cast<std::size_t>(offset));
+  }
+
   // See vk::Commands::gpuNanoseconds.
   std::vector<double> gpuNanoseconds() const { return commands_.gpuNanoseconds(); }
 

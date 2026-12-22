@@ -44,6 +44,9 @@ TEST(loads_what_the_compiler_writes) {
   CHECK(bundle.dispatches[0].bindings[1].weights);
   CHECK(bundle.inputs.size() == 1 && bundle.inputs[0].region.bytes == 784 * 4);
   CHECK(bundle.outputs.size() == 1 && bundle.outputs[0].region.bytes == 10 * 4);
+  CHECK(bundle.weights.size() == 6);
+  CHECK(bundle.weights[0].name == "hidden1.weight.T" && bundle.weights[0].type == "f32");
+  CHECK((bundle.weights[0].shape == std::vector<int64_t>{784, 128}));
   for (const auto& shader : bundle.shaders) CHECK(shader[0] == 0x07230203);
 }
 
