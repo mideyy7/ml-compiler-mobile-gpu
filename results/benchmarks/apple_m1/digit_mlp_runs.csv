@@ -1,7 +1,13 @@
-device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
-Apple M1,digit_mlp,none,1,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,384.875,538.041,714.709,980.458
-Apple M1,digit_mlp,fusion,1,10402,macOS 15.8.3,battery_low_power_mode,20,100,4,4608,233.333,247.25,655.5,891.666
-Apple M1,digit_mlp,fusion,2,10402,macOS 15.8.3,battery_low_power_mode,20,100,4,4608,216.375,229.916,503.375,610.541
-Apple M1,digit_mlp,none,2,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,348.125,491.458,689.584,973.708
-Apple M1,digit_mlp,none,3,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,365.583,515.084,703.625,938.833
-Apple M1,digit_mlp,fusion,3,10402,macOS 15.8.3,battery_low_power_mode,20,100,4,4608,233.375,249.459,672.459,745.333
+device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,tensor_bytes_without_reuse,tensor_bytes_lower_bound,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
+Apple M1,digit_mlp,none,1,10402,macOS 15.8.3,mains,20,100,9,6400,6400,4352,533.5,586.25,934.625,1019.46
+Apple M1,digit_mlp,fusion,1,10402,macOS 15.8.3,mains,20,100,4,4608,4608,4096,247.375,280,706.625,781.166
+Apple M1,digit_mlp,memory,1,10402,macOS 15.8.3,mains,20,100,9,4352,6400,4352,473.25,558.334,823.25,967.75
+Apple M1,digit_mlp,both,1,10402,macOS 15.8.3,mains,20,100,4,4096,4608,4096,238.792,254.375,693,781.416
+Apple M1,digit_mlp,fusion,2,10402,macOS 15.8.3,mains,20,100,4,4608,4608,4096,227.833,247.375,689.541,801.666
+Apple M1,digit_mlp,memory,2,10402,macOS 15.8.3,mains,20,100,9,4352,6400,4352,519.625,563.667,924.125,1009.25
+Apple M1,digit_mlp,both,2,10402,macOS 15.8.3,mains,20,100,4,4096,4608,4096,244.917,270.334,706.625,800
+Apple M1,digit_mlp,none,2,10402,macOS 15.8.3,mains,20,100,9,6400,6400,4352,533.291,563.041,938.458,994.333
+Apple M1,digit_mlp,memory,3,10402,macOS 15.8.3,mains,20,100,9,4352,6400,4352,561.667,648.083,978,1059.92
+Apple M1,digit_mlp,both,3,10402,macOS 15.8.3,mains,20,100,4,4096,4608,4096,209.875,245.541,635.292,1322.67
+Apple M1,digit_mlp,none,3,10402,macOS 15.8.3,mains,20,100,9,6400,6400,4352,283.708,455.375,560.583,1215.54
+Apple M1,digit_mlp,fusion,3,10402,macOS 15.8.3,mains,20,100,4,4608,4608,4096,213.542,231.833,501.25,549.5

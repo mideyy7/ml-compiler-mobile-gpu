@@ -23,7 +23,7 @@ A milestone starts only once the previous check has passed.
 | 2 | Shaders and laptop runtime | MLP outputs match PyTorch | done |
 | 3 | Baseline | Unoptimised latency, dispatches and memory saved to CSV | done |
 | 4 | Fusion | Tests pass, fewer dispatches, new timings | done |
-| 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | |
+| 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | done |
 | 6 | Vision transformer | Matches PyTorch with passes on and off | |
 | 7 | Android runtime | Vision transformer is correct on the Tab A7 | |
 | 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | |
@@ -52,6 +52,8 @@ Compile it, run it on the GPU, and compare it with PyTorch's answers:
 ./build/runtime/mlc_run bundles/digit_mlp models/digit_mlp/inputs.bin models/digit_mlp/expected.bin
 ```
 
+Add `--fusion`, `--memory` or both to `mlc compile` to turn the passes on.
+
 `notebooks/01_export.ipynb` retrains and re-exports the models. It needs `torch`,
 `torchvision` and `matplotlib`.
 
@@ -69,18 +71,25 @@ the device with USB debugging on, and run `scripts/device_check.sh`.
 - Time per dispatch is measured in separate runs, because timing every dispatch slows
   the whole run down.
 
-Development results for the digit MLP on an Apple M1, on battery in Low Power Mode. Each
-time is the middle one of 3 repeats, and each repeat is the median of 100 runs.
+Development results for the digit MLP on an Apple M1, on mains power. Each time is the
+middle one of 3 repeats, with the fastest and slowest repeat in brackets. Each repeat is
+the median of 100 runs.
 
-| | No passes | Fusion |
-|---|---|---|
-| Dispatches | 9 | 4 |
-| GPU time | 366 us | 233 us |
-| Total time, with CPU overhead | 704 us | 655 us |
-| Memory for tensors, without reuse | 6400 bytes | 4608 bytes |
+| | No passes | Fusion | Memory | Both |
+|---|---|---|---|---|
+| Dispatches | 9 | 4 | 9 | 4 |
+| Memory for tensors | 6400 bytes | 4608 bytes | 4352 bytes | 4096 bytes |
+| Least possible memory | 4352 bytes | 4096 bytes | 4352 bytes | 4096 bytes |
+| GPU time | 533 us (284-534) | 228 us (214-247) | 520 us (473-562) | 239 us (210-245) |
+| Total time, with CPU overhead | 935 us (561-938) | 690 us (501-707) | 924 us (823-978) | 693 us (635-707) |
 
-This model is so small that most of its time is the fixed cost of each dispatch, which is
-what fusion removes. Expect a smaller gain where MatMul dominates.
+- Fusion helps because this model is so small that most of its time is the fixed cost of
+  each dispatch. Expect a smaller gain where MatMul dominates. The size of the gain is
+  uncertain here, because the GPU's clock speed moved during the unfused runs.
+- The memory planner reaches the least possible memory. It makes no clear difference to
+  speed, and is not meant to.
+- Memory includes the model's input, 3136 bytes, which is kept so that a model can be run
+  again without setting it again. That limits what the planner can save on a model this small.
 
 ## Layout
 
