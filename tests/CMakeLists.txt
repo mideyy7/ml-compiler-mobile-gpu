@@ -15,6 +15,10 @@ add_unit_test(json_test)
 add_unit_test(compare_test)
 add_unit_test(stats_test)
 add_unit_test(importer_test)
+add_unit_test(index_test)
+add_unit_test(spirv_test)
+add_unit_test(kernel_test)
+add_unit_test(memory_plan_test)
 add_unit_test(fusion_test)
 add_unit_test(digit_mlp_test)
 foreach(test fusion_test digit_mlp_test)
@@ -26,6 +30,15 @@ add_unit_test(bundle_test)
 target_link_libraries(bundle_test PRIVATE mlc_runtime)
 target_compile_definitions(bundle_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models"
   MLC_TEMPORARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+
+# A test file that is not listed above would silently never run.
+file(GLOB test_files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS *_test.cpp)
+foreach(file ${test_files})
+  string(REPLACE ".cpp" "" name ${file})
+  if(NOT TARGET ${name})
+    message(FATAL_ERROR "tests/${file} is not registered in tests/CMakeLists.txt")
+  endif()
+endforeach()
 
 # Homebrew's validation layer needs help finding its library, as in runtime/.
 get_filename_component(vulkan_lib_dir ${Vulkan_LIBRARY} DIRECTORY)
