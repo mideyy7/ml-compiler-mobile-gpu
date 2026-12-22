@@ -11,3 +11,21 @@ PyTorch model  -->  import -> IR -> fusion -> memory plan  -->  load bundle
   model.json                        -> GLSL -> SPIR-V           run on Vulkan
   weights.bin                                                   write results.csv
 ```
+
+## Milestones
+
+A milestone starts only once the previous check has passed.
+
+| # | Build | Done when | Status |
+|---|---|---|---|
+| 0 | Device check | A trivial shader is correct on the Tab A7 and a streamed Pixel 9, with timestamps on both | in progress |
+| 1 | IR, importer, verifier, export notebook | The MLP loads and prints with correct shapes | |
+| 2 | Shaders and laptop runtime | MLP outputs match PyTorch | |
+| 3 | Baseline | Unoptimised latency, dispatches and memory saved to CSV | |
+| 4 | Fusion | Tests pass, fewer dispatches, new timings | |
+| 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | |
+| 6 | Vision transformer | Matches PyTorch with passes on and off | |
+| 7 | Android runtime | Vision transformer is correct on the Tab A7 | |
+| 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | |
+| 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | |
+| 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
