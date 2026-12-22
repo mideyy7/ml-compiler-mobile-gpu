@@ -44,21 +44,23 @@ endforeach()
 get_filename_component(vulkan_lib_dir ${Vulkan_LIBRARY} DIRECTORY)
 set(gpu_environment "DYLD_FALLBACK_LIBRARY_PATH=${vulkan_lib_dir}")
 
-# The milestone 2 check: the trained MLP gives PyTorch's answers.
-set(digit_mlp ${PROJECT_SOURCE_DIR}/models/digit_mlp)
-foreach(config none fusion memory both)
-  set(bundle ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_${config})
-  set(passes_none "")
-  set(passes_fusion --fusion)
-  set(passes_memory --memory)
-  set(passes_both --fusion --memory)
-  add_test(NAME digit_mlp_compile_${config}
-    COMMAND mlc compile ${digit_mlp} ${bundle} ${passes_${config}})
-  add_test(NAME digit_mlp_matches_pytorch_${config} COMMAND mlc_run ${bundle}
-    ${digit_mlp}/inputs.bin ${digit_mlp}/expected.bin --validate)
-  set_tests_properties(digit_mlp_compile_${config} PROPERTIES FIXTURES_SETUP digit_mlp_${config})
-  set_tests_properties(digit_mlp_matches_pytorch_${config} PROPERTIES
-    FIXTURES_REQUIRED digit_mlp_${config} ENVIRONMENT "${gpu_environment}")
+# The trained models give PyTorch's answers with every combination of passes.
+set(passes_none "")
+set(passes_fusion --fusion)
+set(passes_memory --memory)
+set(passes_both --fusion --memory)
+foreach(model digit_mlp digit_vit)
+  set(source ${PROJECT_SOURCE_DIR}/models/${model})
+  foreach(config none fusion memory both)
+    set(case ${model}_${config})
+    set(bundle ${CMAKE_CURRENT_BINARY_DIR}/${case})
+    add_test(NAME ${case}_compile COMMAND mlc compile ${source} ${bundle} ${passes_${config}})
+    add_test(NAME ${case}_matches_pytorch COMMAND mlc_run ${bundle}
+      ${source}/inputs.bin ${source}/expected.bin --validate)
+    set_tests_properties(${case}_compile PROPERTIES FIXTURES_SETUP ${case})
+    set_tests_properties(${case}_matches_pytorch PROPERTIES
+      FIXTURES_REQUIRED ${case} ENVIRONMENT "${gpu_environment}")
+  endforeach()
 endforeach()
 
 # Only checks that the benchmark works. Two runs say nothing about speed.
