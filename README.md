@@ -27,7 +27,7 @@ A milestone starts only once the previous check has passed.
 | 6 | Vision transformer | Matches PyTorch with passes on and off | done |
 | 7 | Android runtime | Vision transformer is correct on the Tab A7 | done |
 | 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | done |
-| 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | |
+| 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | done |
 | 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
 
 ## Build and test
@@ -74,6 +74,8 @@ scripts/device_tests.sh                   # random operations and graphs
 ## Measuring
 
 `scripts/benchmark_laptop.sh digit_vit` writes CSVs to `results/benchmarks/`.
+`scripts/gemma_device.sh` checks and measures Gemma on a connected Android device, and `-q`
+makes it a short rehearsal.
 
 - Configurations are measured in turns within one session. The GPU changes its clock
   speed between sessions, by a factor of two on the Mac, so **only compare numbers from
@@ -81,6 +83,31 @@ scripts/device_tests.sh                   # random operations and graphs
 - Laptop numbers are for development. Headline results will come from the Pixel 9.
 - Time per dispatch is measured in separate runs, because timing every dispatch slows
   the whole run down.
+
+### Gemma 3 270M on a Pixel 9
+
+Mali-G715, Android 16, a real phone reached through Android Device Streaming. All 18 layers
+with the official weights and a fixed window of 128 tokens. Times are the middle one of 3
+repeats, with the fastest and slowest in brackets. Each repeat is the median of 20 runs.
+
+| | No passes | Fusion | Memory | Both |
+|---|---|---|---|---|
+| Dispatches | 604 | 532 | 604 | 532 |
+| Memory for tensors | 239.7 MB | 192.5 MB | 3.8 MB | 3.1 MB |
+| GPU time per pass | 666.1 ms (666.0-666.4) | 663.3 ms (662.8-663.4) | 666.7 ms (666.3-666.8) | 663.6 ms (663.6-664.0) |
+| Total time, with CPU overhead | 666.9 ms (666.6-666.9) | 663.7 ms (663.4-663.9) | 667.2 ms (666.8-667.2) | 664.1 ms (664.0-664.4) |
+| Final scores outside the limits | 0 of 2,621,440 | 0 | 0 | 0 |
+| Tokens identical to Hugging Face | not run | not run | not run | 166 of 166 |
+
+- **The phone writes the same text as PyTorch**: 10 of 10 prompts, at 0.69 s per token. The
+  largest error in a final score is 0.00056.
+- **The memory planner cuts intermediate memory by 98.7%** together with fusion, and reaches
+  the least possible.
+- **Fusion barely changes speed**: 0.4% of GPU time. MatMul takes 97% of the time, and
+  neither pass makes MatMul itself faster. Milestone 10 works on that.
+- On a Galaxy Tab A7 one pass takes about 10 s, from a quick check with a single run. Sent
+  as one piece of work, Gemma made that GPU reset without the driver reporting it, so the
+  runtime now splits long work and checks that every part finished.
 
 ### Gemma 3 270M on an Apple M1
 
