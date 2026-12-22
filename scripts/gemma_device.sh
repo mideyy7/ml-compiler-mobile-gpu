@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Checks and measures Gemma 3 270M on a connected Android device.
 #
-# Usage: scripts/gemma_device.sh [-s SERIAL] [-q]
+# Usage: scripts/gemma_device.sh [-s SERIAL] [-q] [-m TILING]
 #   -q  quick: one prompt, one score check and two runs per timing, with no
 #       passes and with both. For rehearsing on a slow device.
+#   -m  compares no passes, both passes, and both passes with every MatMul tiled,
+#       and generates the text with the last. TILING is for example 4x8@8x4.
 #
 # Written for streamed devices, where minutes are limited. Compiling happens
 # before the device is touched, the weights are sent once, the most important
@@ -14,10 +16,12 @@ cd "$(dirname "$0")/.."
 
 adb=(adb)
 quick=0
-while getopts "s:q" option; do
+tiling=
+while getopts "s:qm:" option; do
   case "$option" in
     s) adb=(adb -s "$OPTARG") ;;
     q) quick=1 ;;
+    m) tiling="$OPTARG" ;;
     *) exit 2 ;;
   esac
 done
@@ -25,6 +29,11 @@ if ((quick)); then
   configs=(none both) repeats=1 warmup=0 runs=1 samples=1 prompts=1
 else
   configs=(none fusion memory both) repeats=3 warmup=3 runs=20 samples=10 prompts=10
+fi
+best=both
+if [[ -n "$tiling" ]]; then
+  best="both+$tiling"
+  configs=(none both "$best")
 fi
 
 exported=bundles/gemma/model
@@ -46,6 +55,7 @@ for config in "${configs[@]}"; do
     fusion) passes=(--fusion) ;;
     memory) passes=(--memory) ;;
     both) passes=(--fusion --memory) ;;
+    *) passes=(--fusion --memory --matmul "$tiling") ;;
   esac
   ./build/compiler/mlc compile "$exported" "$work/send/$config" ${passes[@]+"${passes[@]}"}
   # The passes do not change the weights, so one copy serves every configuration.
@@ -79,21 +89,25 @@ links="$(for config in "${configs[@]}"; do echo "ln -s ../weights.bin $config/we
 
 out="results/benchmarks/$slug"
 name=gemma_3_270m
-if ((quick)); then name=gemma_3_270m_quick; fi
+if [[ -n "$tiling" ]]; then name+=_tiled; fi
+if ((quick)); then name+=_quick; fi
 mkdir -p "$out"
 
 stage "Generating text"
-"${adb[@]}" shell "cd $remote && ./gemma_generate both reference.json --prompts $prompts" |
+"${adb[@]}" shell "cd $remote && ./gemma_generate $best reference.json --prompts $prompts" |
   tee "$work/checks.txt"
 cp "$work/checks.txt" "$out/${name}_checks.txt"
 
 for config in "${configs[@]}"; do
   stage "Checking scores: $config"
   echo "$config:" >>"$work/checks.txt"
-  "${adb[@]}" shell "cd $remote && ./mlc_run $config inputs.bin expected.bin --gemma-scores" |
-    tee -a "$work/checks.txt"
+  "${adb[@]}" shell "cd $remote && ./mlc_run $config inputs.bin expected.bin --gemma-scores \
+    --save scores.bin" | tee -a "$work/checks.txt"
 done
 cp "$work/checks.txt" "$out/${name}_checks.txt"
+# The scores of the last configuration, to see how the errors are spread.
+"${adb[@]}" pull "$remote/scores.bin" "$work/scores.bin" >/dev/null
+scripts/error_histogram.py "$work/scores.bin" "$work/send/expected.bin" >"$out/${name}_errors.csv"
 
 for ((repeat = 1; repeat <= repeats; ++repeat)); do
   stage "Timing, repeat $repeat of $repeats, battery at $(temperature)"
