@@ -85,8 +85,8 @@ bool runShader(const mlc::vk::Context& context, Report& report) {
   const Params params{kCount, 3.0f};
   const mlc::vk::Pipeline pipeline(context, kShader, 3, sizeof(Params));
   mlc::vk::Commands commands(context, 1);
-  const mlc::vk::Buffer* buffers[] = {&bufferA, &bufferB, &bufferResult};
-  commands.dispatch(pipeline, buffers, &params, kCount / kLocalSize);
+  const mlc::vk::BufferRegion regions[] = {{&bufferA}, {&bufferB}, {&bufferResult}};
+  commands.dispatch(pipeline, regions, &params, kCount / kLocalSize);
   commands.finish();
 
   const auto start = std::chrono::steady_clock::now();

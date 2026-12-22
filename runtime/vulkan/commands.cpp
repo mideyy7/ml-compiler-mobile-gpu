@@ -69,11 +69,11 @@ void Commands::destroy() {
   if (descriptors_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device_, descriptors_, nullptr);
 }
 
-void Commands::dispatch(const Pipeline& pipeline, std::span<const Buffer* const> buffers,
+void Commands::dispatch(const Pipeline& pipeline, std::span<const BufferRegion> regions,
                         const void* pushConstants, uint32_t groupsX, uint32_t groupsY,
                         uint32_t groupsZ) {
   if (dispatches_ == maxDispatches_) throw std::logic_error("too many dispatches recorded");
-  if (buffers.size() != pipeline.bufferCount() || buffers.size() > kMaxBuffersPerDispatch) {
+  if (regions.size() != pipeline.bufferCount() || regions.size() > kMaxBuffersPerDispatch) {
     throw std::logic_error("wrong number of buffers for this pipeline");
   }
 
@@ -86,10 +86,10 @@ void Commands::dispatch(const Pipeline& pipeline, std::span<const Buffer* const>
   VkDescriptorSet set = VK_NULL_HANDLE;
   check(vkAllocateDescriptorSets(device_, &allocation, &set), "vkAllocateDescriptorSets");
 
-  std::vector<VkDescriptorBufferInfo> infos(buffers.size());
-  std::vector<VkWriteDescriptorSet> writes(buffers.size());
-  for (uint32_t i = 0; i < buffers.size(); ++i) {
-    infos[i] = {buffers[i]->handle(), 0, VK_WHOLE_SIZE};
+  std::vector<VkDescriptorBufferInfo> infos(regions.size());
+  std::vector<VkWriteDescriptorSet> writes(regions.size());
+  for (uint32_t i = 0; i < regions.size(); ++i) {
+    infos[i] = {regions[i].buffer->handle(), regions[i].offset, regions[i].bytes};
     writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     writes[i].dstSet = set;
     writes[i].dstBinding = i;

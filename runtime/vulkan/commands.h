@@ -12,6 +12,14 @@
 
 namespace mlc::vk {
 
+// Part of a buffer, bound to one shader binding. The offset must be a multiple
+// of the device's minStorageBufferOffsetAlignment.
+struct BufferRegion {
+  const Buffer* buffer;
+  VkDeviceSize offset = 0;
+  VkDeviceSize bytes = VK_WHOLE_SIZE;
+};
+
 // Records a list of dispatches once, then runs it as often as needed.
 class Commands {
  public:
@@ -21,8 +29,8 @@ class Commands {
   Commands& operator=(const Commands&) = delete;
 
   // Adds a dispatch followed by a barrier, so later dispatches and the CPU see
-  // its writes. Buffers are bound in order from binding 0.
-  void dispatch(const Pipeline& pipeline, std::span<const Buffer* const> buffers,
+  // its writes. Regions are bound in order from binding 0.
+  void dispatch(const Pipeline& pipeline, std::span<const BufferRegion> regions,
                 const void* pushConstants, uint32_t groupsX, uint32_t groupsY = 1,
                 uint32_t groupsZ = 1);
 
