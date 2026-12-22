@@ -8,3 +8,4 @@ endfunction()
 
 add_unit_test(shape_test)
 add_unit_test(graph_test)
+add_unit_test(printer_test)
