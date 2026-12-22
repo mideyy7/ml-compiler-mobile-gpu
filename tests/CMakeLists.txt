@@ -69,6 +69,14 @@ add_test(NAME benchmark_runs COMMAND mlc_bench
   --csv ${CMAKE_CURRENT_BINARY_DIR}/bench_runs.csv --ops-csv ${CMAKE_CURRENT_BINARY_DIR}/bench_ops.csv)
 set_tests_properties(benchmark_runs PROPERTIES FIXTURES_REQUIRED digit_mlp_none)
 
+# The tools that compare MatMul tilings, on a small matrix.
+add_test(NAME matmul_sweep_writes COMMAND matmul_sweep ${CMAKE_CURRENT_BINARY_DIR}/sweep
+  2x24x32x20 bf16 1x4@8x8 4x8@4x4 8x4@16x8)
+add_test(NAME matmul_sweep_runs COMMAND matmul_tune ${CMAKE_CURRENT_BINARY_DIR}/sweep
+  --csv ${CMAKE_CURRENT_BINARY_DIR}/sweep.csv --runs 1)
+set_tests_properties(matmul_sweep_writes PROPERTIES FIXTURES_SETUP sweep)
+set_tests_properties(matmul_sweep_runs PROPERTIES FIXTURES_REQUIRED sweep)
+
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)
 function(add_python_test name file)

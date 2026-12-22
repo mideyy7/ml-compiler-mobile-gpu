@@ -24,3 +24,6 @@ endforeach()
 
 add_executable(mlc tools/mlc.cpp)
 target_link_libraries(mlc PRIVATE mlc_compiler)
+
+add_executable(matmul_sweep tools/matmul_sweep.cpp)
+target_link_libraries(matmul_sweep PRIVATE mlc_compiler)

@@ -28,6 +28,9 @@ target_link_libraries(mlc_bench PRIVATE mlc_runtime)
 add_executable(gemma_generate tools/gemma_generate.cpp)
 target_link_libraries(gemma_generate PRIVATE mlc_runtime)
 
+add_executable(matmul_tune tools/matmul_tune.cpp)
+target_link_libraries(matmul_tune PRIVATE mlc_runtime)
+
 if(NOT ANDROID)
   add_test(NAME device_check COMMAND device_check --validate)
   if(APPLE)
