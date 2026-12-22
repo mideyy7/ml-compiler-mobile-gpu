@@ -22,7 +22,7 @@ A milestone starts only once the previous check has passed.
 | 1 | IR, importer, verifier, export notebook | The MLP loads and prints with correct shapes | done |
 | 2 | Shaders and laptop runtime | MLP outputs match PyTorch | done |
 | 3 | Baseline | Unoptimised latency, dispatches and memory saved to CSV | done |
-| 4 | Fusion | Tests pass, fewer dispatches, new timings | |
+| 4 | Fusion | Tests pass, fewer dispatches, new timings | done |
 | 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | |
 | 6 | Vision transformer | Matches PyTorch with passes on and off | |
 | 7 | Android runtime | Vision transformer is correct on the Tab A7 | |
@@ -68,6 +68,19 @@ the device with USB debugging on, and run `scripts/device_check.sh`.
 - Laptop numbers are for development. Headline results will come from the Pixel 9.
 - Time per dispatch is measured in separate runs, because timing every dispatch slows
   the whole run down.
+
+Development results for the digit MLP on an Apple M1, on battery in Low Power Mode. Each
+time is the middle one of 3 repeats, and each repeat is the median of 100 runs.
+
+| | No passes | Fusion |
+|---|---|---|
+| Dispatches | 9 | 4 |
+| GPU time | 366 us | 233 us |
+| Total time, with CPU overhead | 704 us | 655 us |
+| Memory for tensors, without reuse | 6400 bytes | 4608 bytes |
+
+This model is so small that most of its time is the fixed cost of each dispatch, which is
+what fusion removes. Expect a smaller gain where MatMul dominates.
 
 ## Layout
 
