@@ -1,0 +1,4 @@
+device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
+Apple M1,digit_mlp,none,1,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,482.458,571.042,889.583,1051.5
+Apple M1,digit_mlp,none,2,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,497.584,521.042,882.042,963.833
+Apple M1,digit_mlp,none,3,10402,macOS 15.8.3,battery_low_power_mode,20,100,9,6400,495.75,576.916,892.083,1015.46
