@@ -1,0 +1,33 @@
+{
+"format_version": 1,
+"name": "digit_mlp",
+"tensors": [
+  {"name": "x", "kind": "input", "dtype": "f32", "shape": [1, 784]},
+  {"name": "hidden1.weight.T", "kind": "weight", "dtype": "f32", "shape": [784, 128], "offset": 0},
+  {"name": "linear_matmul", "kind": "intermediate", "dtype": "f32", "shape": [1, 128]},
+  {"name": "hidden1.bias", "kind": "weight", "dtype": "f32", "shape": [128], "offset": 401408},
+  {"name": "linear", "kind": "intermediate", "dtype": "f32", "shape": [1, 128]},
+  {"name": "gelu", "kind": "intermediate", "dtype": "f32", "shape": [1, 128]},
+  {"name": "hidden2.weight.T", "kind": "weight", "dtype": "f32", "shape": [128, 64], "offset": 401920},
+  {"name": "linear_1_matmul", "kind": "intermediate", "dtype": "f32", "shape": [1, 64]},
+  {"name": "hidden2.bias", "kind": "weight", "dtype": "f32", "shape": [64], "offset": 434688},
+  {"name": "linear_1", "kind": "intermediate", "dtype": "f32", "shape": [1, 64]},
+  {"name": "gelu_1", "kind": "intermediate", "dtype": "f32", "shape": [1, 64]},
+  {"name": "classify.weight.T", "kind": "weight", "dtype": "f32", "shape": [64, 10], "offset": 434944},
+  {"name": "linear_2_matmul", "kind": "intermediate", "dtype": "f32", "shape": [1, 10]},
+  {"name": "classify.bias", "kind": "weight", "dtype": "f32", "shape": [10], "offset": 437504},
+  {"name": "linear_2", "kind": "intermediate", "dtype": "f32", "shape": [1, 10]},
+  {"name": "softmax", "kind": "output", "dtype": "f32", "shape": [1, 10]}
+],
+"ops": [
+  {"type": "MatMul", "inputs": [0, 1], "output": 2, "attributes": {}},
+  {"type": "Add", "inputs": [2, 3], "output": 4, "attributes": {}},
+  {"type": "GELU", "inputs": [4], "output": 5, "attributes": {"approximate": "tanh"}},
+  {"type": "MatMul", "inputs": [5, 6], "output": 7, "attributes": {}},
+  {"type": "Add", "inputs": [7, 8], "output": 9, "attributes": {}},
+  {"type": "GELU", "inputs": [9], "output": 10, "attributes": {"approximate": "tanh"}},
+  {"type": "MatMul", "inputs": [10, 11], "output": 12, "attributes": {}},
+  {"type": "Add", "inputs": [12, 13], "output": 14, "attributes": {}},
+  {"type": "Softmax", "inputs": [14], "output": 15, "attributes": {"axis": -1}}
+]
+}
