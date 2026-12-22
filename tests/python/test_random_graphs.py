@@ -10,11 +10,16 @@ import random
 import pytest
 
 torch = pytest.importorskip("torch")
-from pipeline import check_all  # noqa: E402
+from pipeline import export_all, run_all  # noqa: E402
 from torch import nn  # noqa: E402
 
 GRAPHS = 30
-PASSES = {"none": (), "fusion": ("--fusion",)}
+PASSES = {
+    "none": (),
+    "fusion": ("--fusion",),
+    "memory": ("--memory",),
+    "both": ("--fusion", "--memory"),
+}
 
 
 class RandomGraph(nn.Module):
@@ -71,15 +76,27 @@ def random_graph(seed):
     return model, tuple(torch.randn(shape) for shape in model.inputs)
 
 
-@pytest.mark.parametrize("passes", PASSES)
-def test_random_graphs(tmp_path, passes):
+@pytest.fixture(scope="module")
+def exported(tmp_path_factory):
+    """All graphs, exported once and used with every combination of passes."""
+    directory = tmp_path_factory.mktemp("graphs")
     cases = {f"graph-{seed}": random_graph(seed) for seed in range(GRAPHS)}
-    check_all(cases, tmp_path, PASSES[passes])
+    export_all(cases, directory)
+    return directory, list(cases)
+
+
+@pytest.mark.parametrize("passes", PASSES)
+def test_random_graphs(exported, passes):
+    directory, names = exported
+    run_all(names, directory, passes, PASSES[passes])
 
     # Make sure the passes had something to do, or the test proves nothing.
-    saved = 0
-    for name in cases:
-        before = json.loads((tmp_path / name / "model/model.json").read_text())["ops"]
-        after = json.loads((tmp_path / name / "bundle/bundle.json").read_text())["dispatches"]
-        saved += len(before) - len(after)
-    assert (saved > GRAPHS) == ("--fusion" in PASSES[passes])
+    fewer_dispatches = reused_memory = 0
+    for name in names:
+        model = json.loads((directory / name / "model/model.json").read_text())
+        bundle = json.loads((directory / name / passes / "bundle.json").read_text())
+        fewer_dispatches += len(bundle["dispatches"]) < len(model["ops"])
+        reused_memory += bundle["tensors_bytes"] < bundle["tensors_bytes_without_reuse"]
+        assert bundle["tensors_bytes"] >= bundle["tensors_bytes_lower_bound"]
+    assert (fewer_dispatches > GRAPHS / 2) == ("--fusion" in PASSES[passes])
+    assert (reused_memory > GRAPHS / 2) == ("--memory" in PASSES[passes])

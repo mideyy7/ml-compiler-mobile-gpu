@@ -28,26 +28,30 @@ def _call(*command):
     return done.stdout
 
 
-def run(directory, options=()):
-    """Compiles and runs `directory`/model, which was exported before."""
-    model_dir, bundle_dir = Path(directory) / "model", Path(directory) / "bundle"
+def run(model_dir, bundle_dir, options=()):
+    """Compiles an exported model, runs it, and fails if an answer is wrong."""
     _call(MLC, "compile", model_dir, bundle_dir, *options)
     return _call(
         MLC_RUN, bundle_dir, model_dir / "inputs.bin", model_dir / "expected.bin", "--validate"
     )
 
 
-def check_all(cases, directory, options=()):
-    """Checks many cases, given as {name: (model, inputs)}, and reports every failure.
-
-    `options` are passed to the compiler.
-
-    PyTorch exports one at a time. Compiling and running happen side by side.
-    """
-    directory = Path(directory)
+def export_all(cases, directory):
+    """Exports many cases, given as {name: (model, inputs)}, to `directory`/name/model."""
     for name, (model, inputs) in cases.items():
-        export_model(model, inputs, directory / name / "model", name)
+        export_model(model, inputs, Path(directory) / name / "model", name)
+
+
+def run_all(names, directory, bundle="bundle", options=()):
+    """Runs exported cases side by side and reports every failure, not just the first.
+
+    `options` are passed to the compiler, which writes to `directory`/name/`bundle`.
+    """
+    folders = {name: Path(directory) / name for name in names}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {name: pool.submit(run, directory / name, options) for name in cases}
+        futures = {
+            name: pool.submit(run, folder / "model", folder / bundle, options)
+            for name, folder in folders.items()
+        }
     problems = [f"{name}: {f.exception()}" for name, f in futures.items() if f.exception()]
     assert not problems, "\n".join(problems)

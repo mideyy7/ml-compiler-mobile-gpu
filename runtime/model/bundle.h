@@ -29,6 +29,10 @@ struct Bundle {
 
   std::string name;
   int64_t tensorsBytes;
+  // Only for reports: what the memory planner started from, and the least that
+  // any plan could use.
+  int64_t tensorsBytesWithoutReuse;
+  int64_t tensorsBytesLowerBound;
   int64_t weightsBytes;
   std::vector<Port> inputs;
   std::vector<Port> outputs;

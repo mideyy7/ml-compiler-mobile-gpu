@@ -109,11 +109,13 @@ void bench(const std::string& directory, Options& options) {
                           options["--repeat"];
   std::ofstream csv = openCsv(options["--csv"],
                               "device,model,config,repeat,driver_version_raw,os,power,warmup,runs,"
-                              "dispatches,tensor_bytes,gpu_median_us,gpu_p95_us,total_median_us,"
+                              "dispatches,tensor_bytes,tensor_bytes_without_reuse,"
+                              "tensor_bytes_lower_bound,gpu_median_us,gpu_p95_us,total_median_us,"
                               "total_p95_us");
   csv << key << ',' << context.properties().driverVersion << ',' << options["--os"] << ','
       << options["--power"] << ',' << warmup << ',' << runs << ',' << bundle.dispatches.size()
-      << ',' << bundle.tensorsBytes << ',' << mlc::percentile(gpu, 50) << ','
+      << ',' << bundle.tensorsBytes << ',' << bundle.tensorsBytesWithoutReuse << ','
+      << bundle.tensorsBytesLowerBound << ',' << mlc::percentile(gpu, 50) << ','
       << mlc::percentile(gpu, 95) << ',' << mlc::percentile(total, 50) << ','
       << mlc::percentile(total, 95) << '\n';
 
@@ -128,10 +130,10 @@ void bench(const std::string& directory, Options& options) {
   ops.close();
   if (!csv || !ops) throw std::runtime_error("could not finish writing the results");
 
-  std::printf("%-12s %-7s gpu %8.1f us (p95 %.1f)   total %8.1f us (p95 %.1f)   %zu dispatches\n",
+  std::printf("%-12s %-7s gpu %8.1f us (p95 %.1f)   total %8.1f us (p95 %.1f)   %zu dispatches, %lld bytes\n",
               bundle.name.c_str(), options["--config"].c_str(), mlc::percentile(gpu, 50),
               mlc::percentile(gpu, 95), mlc::percentile(total, 50), mlc::percentile(total, 95),
-              bundle.dispatches.size());
+              bundle.dispatches.size(), static_cast<long long>(bundle.tensorsBytes));
 }
 
 }  // namespace

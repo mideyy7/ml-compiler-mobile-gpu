@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 model="${1:?usage: scripts/benchmark_laptop.sh MODEL}"
-configs=(none fusion)
+configs=(none fusion memory both)
 repeats=3
 
 case "$(pmset -g batt | head -1)" in
@@ -29,6 +29,8 @@ for config in "${configs[@]}"; do
   case "$config" in
     none) passes=() ;;
     fusion) passes=(--fusion) ;;
+    memory) passes=(--memory) ;;
+    both) passes=(--fusion --memory) ;;
   esac
   ./build/compiler/mlc compile "models/$model" "$work/$config" ${passes[@]+"${passes[@]}"}
 done

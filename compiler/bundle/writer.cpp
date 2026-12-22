@@ -122,7 +122,9 @@ void writeBundle(const Graph& graph, const MemoryPlan& plan,
 
   std::ofstream json = create(directory / "bundle.json");
   json << "{\n\"format_version\": 1,\n\"name\": " << quoted(graph.name)
-       << ",\n\"tensors_bytes\": " << plan.bytes << ",\n\"weights_bytes\": " << weightsBytes
+       << ",\n\"tensors_bytes\": " << plan.bytes
+       << ",\n\"tensors_bytes_without_reuse\": " << planWithoutReuse(graph).bytes
+       << ",\n\"tensors_bytes_lower_bound\": " << largestLiveBytes(graph) << ",\n\"weights_bytes\": " << weightsBytes
        << ",\n\"inputs\": [\n" << ports(TensorKind::Input) << "\n],\n\"outputs\": [\n"
        << ports(TensorKind::Output) << "\n],\n\"shaders\": [\n" << shaders.str()
        << "\n],\n\"dispatches\": [\n" << dispatches.str() << "\n]\n}\n";

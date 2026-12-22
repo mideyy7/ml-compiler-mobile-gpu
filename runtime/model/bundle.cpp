@@ -54,6 +54,8 @@ Bundle loadBundle(const std::filesystem::path& directory) {
   Bundle bundle;
   bundle.name = json.at("name").asString();
   bundle.tensorsBytes = json.at("tensors_bytes").asInteger();
+  bundle.tensorsBytesWithoutReuse = json.at("tensors_bytes_without_reuse").asInteger();
+  bundle.tensorsBytesLowerBound = json.at("tensors_bytes_lower_bound").asInteger();
   bundle.weightsBytes = json.at("weights_bytes").asInteger();
   bundle.weightsFile = directory / "weights.bin";
   check(static_cast<int64_t>(std::filesystem::file_size(bundle.weightsFile)) == bundle.weightsBytes,

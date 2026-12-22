@@ -8,7 +8,7 @@ import random
 import pytest
 
 torch = pytest.importorskip("torch")
-from pipeline import check_all  # noqa: E402
+from pipeline import export_all, run_all  # noqa: E402
 from torch import nn  # noqa: E402
 
 CASES = 12
@@ -88,4 +88,6 @@ def random_case(name, number):
 
 @pytest.mark.parametrize("name", OPERATIONS)
 def test_operation(tmp_path, name):
-    check_all({f"{name}-{i}": random_case(name, i) for i in range(CASES)}, tmp_path)
+    cases = {f"{name}-{i}": random_case(name, i) for i in range(CASES)}
+    export_all(cases, tmp_path)
+    run_all(cases, tmp_path)
