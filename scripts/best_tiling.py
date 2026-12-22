@@ -4,7 +4,8 @@
 Usage: scripts/best_tiling.py results/matmul/DEVICE.csv [--all]
 
 Adds up each tiling's time over all of Gemma's MatMuls, from the times that
-scripts/matmul_tune.sh measured. --all lists every tiling, the fastest first.
+scripts/matmul_tune.sh measured. A tiling that gave a wrong answer for any matrix
+is reported and never picked. --all lists every tiling, the fastest first.
 """
 
 import csv
@@ -44,17 +45,19 @@ def gemma_times(path):
     """{tiling: milliseconds for all of Gemma's MatMuls}, by median over repeats."""
     samples = defaultdict(list)
     names = {}
+    wrong = set()
     with open(path) as file:
         for row in csv.DictReader(file):
             if row["correct"] != "yes":
-                raise SystemExit(f"{path}: {row['tiling']} was wrong for {row['shape']}")
+                print(f"{row['tiling']} was wrong for {row['shape']}", file=sys.stderr)
+                wrong.add(row["tiling"])
             samples[row["shape"], effective(row["tiling"], row["shape"])].append(
                 float(row["gpu_median_us"]) / 1000)
             names[row["tiling"]] = None
     return {
         name: sum(count * statistics.median(samples[shape, effective(name, shape)])
                   for shape, count in GEMMA.items())
-        for name in names
+        for name in names if name not in wrong
     }
 
 

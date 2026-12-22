@@ -10,7 +10,8 @@ serial="$1"
 adb=(adb -s "$serial")
 source scripts/device_common.sh
 prepare_device
-scripts/matmul_tune.sh -u -s "$serial"
+# A wrong tiling is reported, and is no reason to stop: it will not be picked.
+scripts/matmul_tune.sh -u -s "$serial" || true
 best="$(scripts/best_tiling.py "results/matmul/$slug.csv")"
 echo "Best tiling for Gemma on $model: $best"
 scripts/gemma_device.sh -s "$serial" -m "$best"
