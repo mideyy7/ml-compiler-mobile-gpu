@@ -33,10 +33,12 @@ set(gpu_environment "DYLD_FALLBACK_LIBRARY_PATH=${vulkan_lib_dir}")
 
 # The milestone 2 check: the trained MLP gives PyTorch's answers.
 set(digit_mlp ${PROJECT_SOURCE_DIR}/models/digit_mlp)
-foreach(config none fusion)
+foreach(config none fusion memory both)
   set(bundle ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_${config})
   set(passes_none "")
   set(passes_fusion --fusion)
+  set(passes_memory --memory)
+  set(passes_both --fusion --memory)
   add_test(NAME digit_mlp_compile_${config}
     COMMAND mlc compile ${digit_mlp} ${bundle} ${passes_${config}})
   add_test(NAME digit_mlp_matches_pytorch_${config} COMMAND mlc_run ${bundle}
