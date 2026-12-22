@@ -49,7 +49,7 @@ class _Exporter:
         return output
 
 
-def _convert(exporter, node, value_of, weight_of):
+def _convert(exporter, node, value_of, weight_of, weight_name):
     """Adds the operations for one torch node and returns its output tensor id."""
     kind = node.target.name().removeprefix("aten::") if hasattr(node.target, "name") else ""
     args = list(node.args)
@@ -66,7 +66,7 @@ def _convert(exporter, node, value_of, weight_of):
         # y = x W^T + b. The transpose is done here, once, rather than on the GPU.
         x, w = args[0], args[1]
         bias = args[2] if len(args) > 2 else None
-        transposed = exporter.weight(f"{w.name}.T", weight_of(w).T)
+        transposed = exporter.weight(f"{weight_name(w)}.T", weight_of(w).T)
         product = f"{name}_matmul" if bias is not None else name
         result = exporter.op("MatMul", [value_of(x), transposed], product, shape)
         if bias is not None:
@@ -120,10 +120,13 @@ def export_graph(model, example, name):
     exporter = _Exporter(name)
     ids = {}
 
-    def weight_of(node):
+    def weight_name(node):
         if node.name not in names:
             raise UnsupportedOperation(f"{node.name} must be a parameter of the model")
-        return values[names[node.name]]
+        return names[node.name]
+
+    def weight_of(node):
+        return values[weight_name(node)]
 
     def value_of(node):
         if not isinstance(node, torch.fx.Node):
@@ -140,7 +143,7 @@ def export_graph(model, example, name):
                 raise UnsupportedOperation(f"input {node.name} must be a 32-bit float tensor")
             ids[node.name] = exporter.tensor(node.name, "input", node.meta["val"].shape)
         elif node.op == "call_function":
-            ids[node.name] = _convert(exporter, node, value_of, weight_of)
+            ids[node.name] = _convert(exporter, node, value_of, weight_of, weight_name)
         elif node.op == "output":
             for result in node.args[0]:
                 if exporter.tensors[value_of(result)]["kind"] != "intermediate":

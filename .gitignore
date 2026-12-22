@@ -12,3 +12,6 @@ bundles/
 
 .pytest_cache/
 data/
+
+# The digit models are small and our own, so tests can use them directly.
+!models/**/weights.bin
