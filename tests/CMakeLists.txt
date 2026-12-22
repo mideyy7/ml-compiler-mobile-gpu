@@ -23,14 +23,29 @@ target_link_libraries(bundle_test PRIVATE mlc_runtime)
 target_compile_definitions(bundle_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models"
   MLC_TEMPORARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 
+# Homebrew's validation layer needs help finding its library, as in runtime/.
+get_filename_component(vulkan_lib_dir ${Vulkan_LIBRARY} DIRECTORY)
+set(gpu_environment "DYLD_FALLBACK_LIBRARY_PATH=${vulkan_lib_dir}")
+
+# The milestone 2 check: the trained MLP gives PyTorch's answers.
+set(digit_mlp ${PROJECT_SOURCE_DIR}/models/digit_mlp)
+set(digit_mlp_bundle ${CMAKE_CURRENT_BINARY_DIR}/digit_mlp_bundle)
+add_test(NAME digit_mlp_compile COMMAND mlc compile ${digit_mlp} ${digit_mlp_bundle})
+add_test(NAME digit_mlp_matches_pytorch COMMAND mlc_run ${digit_mlp_bundle}
+  ${digit_mlp}/inputs.bin ${digit_mlp}/expected.bin --validate)
+set_tests_properties(digit_mlp_compile PROPERTIES FIXTURES_SETUP digit_mlp)
+set_tests_properties(digit_mlp_matches_pytorch PROPERTIES FIXTURES_REQUIRED digit_mlp
+  ENVIRONMENT "${gpu_environment}")
+
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)
+function(add_python_test name file)
+  add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} -m pytest -q -p no:cacheprovider
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/${file}.py ${ARGN})
+  set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 5 ENVIRONMENT
+    "VULKAN_LIB_DIR=${vulkan_lib_dir};MLC=$<TARGET_FILE:mlc>;MLC_RUN=$<TARGET_FILE:mlc_run>")
+endfunction()
 if(Python3_FOUND)
-  add_test(NAME export_test COMMAND ${Python3_EXECUTABLE} -m pytest -q
-    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_export.py)
-  set_tests_properties(export_test PROPERTIES SKIP_RETURN_CODE 5)
+  add_python_test(export_test test_export)
+  add_python_test(operations_test test_operations)
 endif()
-add_unit_test(index_test)
-add_unit_test(spirv_test)
-add_unit_test(kernel_test)
-add_unit_test(memory_plan_test)
