@@ -13,6 +13,8 @@ add_unit_test(shape_inference_test)
 add_unit_test(verifier_test)
 add_unit_test(json_test)
 add_unit_test(importer_test)
+add_unit_test(digit_mlp_test)
+target_compile_definitions(digit_mlp_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models")
 
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)
