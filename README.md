@@ -20,7 +20,7 @@ A milestone starts only once the previous check has passed.
 |---|---|---|---|
 | 0 | Device check | A trivial shader is correct on the Tab A7 and a streamed Pixel 9, with timestamps on both | passed on the laptop and Tab A7, Pixel 9 pending |
 | 1 | IR, importer, verifier, export notebook | The MLP loads and prints with correct shapes | done |
-| 2 | Shaders and laptop runtime | MLP outputs match PyTorch | |
+| 2 | Shaders and laptop runtime | MLP outputs match PyTorch | done |
 | 3 | Baseline | Unoptimised latency, dispatches and memory saved to CSV | |
 | 4 | Fusion | Tests pass, fewer dispatches, new timings | |
 | 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | |
@@ -43,6 +43,13 @@ Look at a model's graph:
 
 ```bash
 ./build/compiler/mlc print models/digit_mlp
+```
+
+Compile it, run it on the GPU, and compare it with PyTorch's answers:
+
+```bash
+./build/compiler/mlc compile models/digit_mlp bundles/digit_mlp
+./build/runtime/mlc_run bundles/digit_mlp models/digit_mlp/inputs.bin models/digit_mlp/expected.bin
 ```
 
 `notebooks/01_export.ipynb` retrains and re-exports the models. It needs `torch`,
