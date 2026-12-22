@@ -100,3 +100,15 @@ def test_shared_weights_are_stored_once(tmp_path):
 def test_unsupported_operations_are_named(tmp_path):
     with pytest.raises(UnsupportedOperation, match="relu"):
         export_model(nn.Sequential(nn.Linear(4, 4), nn.ReLU()), torch.randn(1, 4), tmp_path, "test")
+
+
+def test_saves_several_inputs_in_order(tmp_path):
+    class Sum(nn.Module):
+        def forward(self, a, b):
+            return a + b
+
+    a, b = torch.randn(2, 3), torch.randn(3)
+    document = export_model(Sum(), (a, b), tmp_path, "test")
+    assert [t["kind"] for t in document["tensors"]] == ["input", "input", "output"]
+    saved = np.fromfile(tmp_path / "inputs.bin", "<f4")
+    np.testing.assert_array_equal(saved, np.concatenate([a.numpy().ravel(), b.numpy().ravel()]))

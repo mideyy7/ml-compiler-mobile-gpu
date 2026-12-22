@@ -109,10 +109,14 @@ def _convert(exporter, node, value_of, weight_of, weight_name):
     raise UnsupportedOperation(f"{name}: '{node.target}' is not one of the supported operations")
 
 
+def _as_tuple(inputs):
+    return inputs if isinstance(inputs, tuple) else (inputs,)
+
+
 def export_graph(model, example, name):
     """Returns (model.json as a dict, list of weight arrays in file order)."""
     model = model.eval()
-    program = torch.export.export(model, (example,))
+    program = torch.export.export(model, _as_tuple(example))
     signature = program.graph_signature
     names = {**signature.inputs_to_parameters, **signature.inputs_to_buffers}
     values = {**program.state_dict, **program.constants}
@@ -174,8 +178,9 @@ def _dump(document):
 def export_model(model, example, directory, name, samples=None):
     """Writes model.json, weights.bin, and reference inputs and outputs.
 
-    `samples` is a list of inputs shaped like `example`. PyTorch's answers for
-    them are saved so the compiled model can be compared against them.
+    `example` is one input tensor, or a tuple of them. `samples` is a list of
+    inputs shaped like `example`. PyTorch's answers for them are saved so the
+    compiled model can be compared against them.
     """
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -185,10 +190,11 @@ def export_model(model, example, directory, name, samples=None):
         for data in weights:
             file.write(data.astype("<f4").tobytes())
 
-    samples = [example] if samples is None else samples
+    samples = [_as_tuple(s) for s in ([example] if samples is None else samples)]
     with torch.no_grad():
-        outputs = [model(sample) for sample in samples]
-    for file_name, tensors in (("inputs.bin", samples), ("expected.bin", outputs)):
-        data = np.stack([t.detach().cpu().numpy() for t in tensors])
-        (directory / file_name).write_bytes(data.astype("<f4").tobytes())
+        outputs = [(model(*sample),) for sample in samples]
+    for file_name, rows in (("inputs.bin", samples), ("expected.bin", outputs)):
+        with open(directory / file_name, "wb") as file:
+            for tensor in (tensor for row in rows for tensor in row):
+                file.write(tensor.detach().cpu().contiguous().numpy().astype("<f4").tobytes())
     return document
