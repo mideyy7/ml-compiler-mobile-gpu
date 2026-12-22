@@ -29,3 +29,15 @@ A milestone starts only once the previous check has passed.
 | 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | |
 | 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | |
 | 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
+
+## Build and test
+
+On a Mac: `brew install cmake shaderc molten-vk vulkan-headers vulkan-loader vulkan-validationlayers`
+
+```bash
+cmake -S . -B build && cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+For an Android device, install `android-platform-tools` and `android-ndk`, connect
+the device with USB debugging on, and run `scripts/device_check.sh`.
