@@ -8,3 +8,6 @@ add_library(mlc_compiler STATIC
   ir/verifier.cpp
 )
 target_include_directories(mlc_compiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_executable(mlc tools/mlc.cpp)
+target_link_libraries(mlc PRIVATE mlc_compiler)
