@@ -1,0 +1,21 @@
+key,value
+device,Apple M1
+vulkan_api,1.0.357
+driver_version_raw,10402
+timestamp_valid_bits,64
+timestamp_period_ns,1.000000
+max_storage_buffer_bytes,4294967295
+storage_offset_alignment,16
+max_push_constant_bytes,4096
+max_shared_memory_bytes,32768
+max_workgroup_invocations,1024
+max_workgroup_size_x,1024
+max_workgroup_size_y,1024
+max_workgroup_size_z,1024
+largest_heap_bytes,8589934592
+elements,1048576
+wrong_elements,0
+gpu_us,636.083000
+total_us,1786.875000
+shader_correct,yes
+timestamps_work,yes
