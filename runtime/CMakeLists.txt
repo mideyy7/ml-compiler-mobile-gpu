@@ -3,6 +3,7 @@ find_package(Vulkan REQUIRED)
 add_library(mlc_vulkan STATIC
   vulkan/buffer.cpp
   vulkan/context.cpp
+  vulkan/pipeline.cpp
 )
 target_include_directories(mlc_vulkan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mlc_vulkan PUBLIC Vulkan::Vulkan)
