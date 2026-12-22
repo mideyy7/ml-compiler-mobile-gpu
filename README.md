@@ -56,6 +56,7 @@ the device with USB debugging on, and run `scripts/device_check.sh`.
 ```
 compiler/    IR, importer, passes, code generation
 runtime/     Vulkan runtime, shared by laptop and phones
+support/     code shared by the compiler and the runtime
 shaders/     GLSL
 python/      PyTorch exporter and the model definitions
 models/      the small exported digit models

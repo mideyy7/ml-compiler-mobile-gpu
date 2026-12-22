@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
-#include "import/json.h"
 #include "ir/shape_inference.h"
 #include "ir/verifier.h"
+#include "support/json.h"
 
 namespace mlc {
 namespace {
