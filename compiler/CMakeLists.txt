@@ -1,4 +1,5 @@
 add_library(mlc_compiler STATIC
+  codegen/index.cpp
   import/importer.cpp
   ir/graph.cpp
   ir/printer.cpp
