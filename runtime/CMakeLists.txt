@@ -8,3 +8,7 @@ add_library(mlc_vulkan STATIC
 )
 target_include_directories(mlc_vulkan PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mlc_vulkan PUBLIC Vulkan::Vulkan)
+
+add_executable(device_check tools/device_check.cpp)
+target_link_libraries(device_check PRIVATE mlc_vulkan)
+embed_shader(device_check ${PROJECT_SOURCE_DIR}/shaders/device_check.comp)
