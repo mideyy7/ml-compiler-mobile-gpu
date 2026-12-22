@@ -12,3 +12,14 @@ target_link_libraries(mlc_vulkan PUBLIC Vulkan::Vulkan)
 add_executable(device_check tools/device_check.cpp)
 target_link_libraries(device_check PRIVATE mlc_vulkan)
 embed_shader(device_check ${PROJECT_SOURCE_DIR}/shaders/device_check.comp)
+
+if(NOT ANDROID)
+  add_test(NAME device_check COMMAND device_check --validate)
+  if(APPLE)
+    # Homebrew's validation layer manifest names its library without a path, so
+    # point the dynamic linker at the folder the Vulkan loader came from.
+    get_filename_component(vulkan_lib_dir ${Vulkan_LIBRARY} DIRECTORY)
+    set_tests_properties(device_check PROPERTIES
+      ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${vulkan_lib_dir}")
+  endif()
+endif()
