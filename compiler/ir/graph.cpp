@@ -38,6 +38,12 @@ OpType parseOpType(const std::string& name) {
   return parse<OpType>(kOpTypes, name, "operation");
 }
 
+std::string Op::label() const {
+  std::string text = toString(type);
+  for (const FusedStep& step : fused) text += std::string("+") + toString(step.type);
+  return text;
+}
+
 template <typename T>
 const T& Op::attribute(const std::string& name) const {
   const auto found = attributes.find(name);

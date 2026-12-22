@@ -79,3 +79,15 @@ TEST(generates_softmax) {
   CHECK(contains(kernel, "const uint ROWS = 80u;"));
   CHECK((kernel.groups == std::array<uint32_t, 3>{5, 1, 1}));
 }
+
+TEST(generates_fused_steps_in_order) {
+  // The operands of the fused Add and Mul follow the MatMul's own inputs.
+  Op fused = op(OpType::MatMul);
+  fused.fused = {{OpType::Add, 2}, {OpType::Gelu}, {OpType::Mul, 3}};
+  const Kernel kernel = kernelFor(fused, {{2, 8}, {8, 4}, {4}, {2, 4}, {2, 4}});
+  CHECK(contains(kernel,
+                 "  value = value + in2[(i % 4u)];\n"
+                 "  value = gelu(value);\n"
+                 "  value = value * in3[i];\n"));
+  CHECK((kernel.inputs == std::vector<TensorId>{0, 1, 2, 3}));
+}

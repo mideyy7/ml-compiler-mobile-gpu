@@ -33,7 +33,9 @@ Shape broadcast(const Shape& a, const Shape& b) {
   return result;
 }
 
-Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
+namespace {
+
+Shape inferOwnShape(const Op& op, const std::vector<Shape>& inputs) {
   switch (op.type) {
     case OpType::Add:
     case OpType::Mul:
@@ -113,6 +115,37 @@ Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
     }
   }
   fail(op, "unknown operation");
+}
+
+}  // namespace
+
+Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
+  // The operands of fused steps come last. The rest belong to the operation itself.
+  std::size_t own = inputs.size();
+  for (const FusedStep& step : op.fused) {
+    if (step.operand >= 0 && own > 0) --own;
+  }
+  const auto split = inputs.begin() + static_cast<std::ptrdiff_t>(own);
+  const Shape result = inferOwnShape(op, {inputs.begin(), split});
+
+  // Fused steps run once per output element, so they must not change the shape.
+  std::size_t next = own;
+  for (const FusedStep& step : op.fused) {
+    const bool binary = step.type == OpType::Add || step.type == OpType::Mul;
+    if (!binary && step.type != OpType::Gelu) {
+      fail(op, std::string("cannot fuse ") + toString(step.type));
+    }
+    if (!binary && step.operand == -1) continue;
+    if (!binary || step.operand != static_cast<int>(next) || next >= inputs.size()) {
+      fail(op, std::string("fused ") + toString(step.type) + " has the wrong operand");
+    }
+    if (broadcast(result, inputs[next]) != result) {
+      fail(op, "fused operand " + toString(inputs[next]) + " would change the shape " +
+                   toString(result));
+    }
+    ++next;
+  }
+  return result;
 }
 
 }  // namespace mlc

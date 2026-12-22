@@ -42,7 +42,7 @@ std::string print(const Graph& graph) {
   }
   for (const Op& op : graph.ops) {
     const Tensor& output = graph.tensor(op.output);
-    out << "  %" << op.output << " = " << toString(op.type) << "(";
+    out << "  %" << op.output << " = " << op.label() << "(";
     for (std::size_t i = 0; i < op.inputs.size(); ++i) {
       out << (i > 0 ? ", %" : "%") << op.inputs[i];
     }

@@ -99,7 +99,7 @@ void writeBundle(const Graph& graph, const MemoryPlan& plan,
       shaderBytes += bytes;
     }
 
-    dispatches << (i > 0 ? ",\n" : "") << "  {\"name\": " << quoted(toString(op.type))
+    dispatches << (i > 0 ? ",\n" : "") << "  {\"name\": " << quoted(op.label())
                << ", \"output\": " << quoted(graph.tensor(op.output).name)
                << ", \"shader\": " << found->second << ", \"groups\": [" << kernel.groups[0] << ", "
                << kernel.groups[1] << ", " << kernel.groups[2] << "], \"bindings\": [";

@@ -64,3 +64,15 @@ TEST(transpose_reorders_dimensions) {
   CHECK_THROWS(inferShape(op(OpType::Transpose, {{"perm", Shape{0, 2}}}), {{2, 3}}), "reorder");
   CHECK_THROWS(inferShape(op(OpType::Transpose, {{"perm", Shape{0}}}), {{2, 3}}), "reorder");
 }
+
+TEST(fused_steps_keep_the_shape) {
+  Op fused = op(OpType::MatMul);
+  fused.fused = {{OpType::Gelu}, {OpType::Add, 2}};
+  CHECK(fused.label() == "MatMul+GELU+Add");
+  CHECK((inferShape(fused, {{2, 8}, {8, 4}, {4}}) == Shape{2, 4}));
+  CHECK_THROWS(inferShape(fused, {{2, 8}, {8, 4}, {3, 2, 4}}), "would change the shape");
+  fused.fused[1].operand = 1;
+  CHECK_THROWS(inferShape(fused, {{2, 8}, {8, 4}, {4}}), "wrong operand");
+  fused.fused = {{OpType::Softmax}};
+  CHECK_THROWS(inferShape(fused, {{2, 8}, {8, 4}}), "cannot fuse Softmax");
+}

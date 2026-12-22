@@ -82,24 +82,28 @@ class Generator {
     return "in" + std::to_string(inputs_.size() - 1);
   }
 
-  // Adds one element-wise operation to `finish`, which acts on `value`.
-  void addStep(const Op& op) {
-    if (op.type == OpType::Gelu) {
-      if (op.attribute<std::string>("approximate") != "tanh") {
-        throw std::runtime_error("GELU is only supported with approximate='tanh'");
-      }
+  // Adds one element-wise step to `finish`, which acts on `value`.
+  void addStep(OpType type, TensorId other) {
+    if (type == OpType::Gelu) {
       usesGelu_ = true;
       steps_ += "  value = gelu(value);\n";
       return;
     }
-    const std::string operand = bind(op.inputs[1]);
-    steps_ += std::string("  value = value ") + (op.type == OpType::Add ? "+ " : "* ") + operand +
-              "[" + broadcastIndex(shape(op.inputs[1]), outputShape_, "i") + "];\n";
+    const std::string operand = bind(other);
+    steps_ += std::string("  value = value ") + (type == OpType::Add ? "+ " : "* ") + operand +
+              "[" + broadcastIndex(shape(other), outputShape_, "i") + "];\n";
   }
 
   Kernel elementwise() {
     bind(op_.inputs[0]);
-    addStep(op_);
+    if (op_.type == OpType::Gelu) {
+      if (op_.attribute<std::string>("approximate") != "tanh") {
+        throw std::runtime_error("GELU is only supported with approximate='tanh'");
+      }
+      addStep(OpType::Gelu, -1);
+    } else {
+      addStep(op_.type, op_.inputs[1]);
+    }
     const int64_t count = elementCount(outputShape_);
     return finish(kElementwise,
                   {{"COUNT", literal(count)},
@@ -137,6 +141,9 @@ class Generator {
   }
 
   Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups) {
+    for (const FusedStep& step : op_.fused) {
+      addStep(step.type, step.operand < 0 ? -1 : op_.inputs[static_cast<std::size_t>(step.operand)]);
+    }
     std::string bindings;
     for (std::size_t i = 0; i < inputs_.size(); ++i) {
       const std::string n = std::to_string(i);

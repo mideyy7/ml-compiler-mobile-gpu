@@ -40,11 +40,22 @@ struct Tensor {
 
 using Attribute = std::variant<int64_t, double, std::string, std::vector<int64_t>>;
 
+// An element-wise operation done in the same shader, on the result of the
+// operation (or fused step) before it.
+struct FusedStep {
+  OpType type;       // Add, Mul or Gelu (tanh).
+  int operand = -1;  // For Add and Mul: position of the other operand in Op::inputs.
+};
+
 struct Op {
   OpType type;
-  std::vector<TensorId> inputs;
+  std::vector<TensorId> inputs;  // The operation's own inputs, then those of fused steps.
   TensorId output = -1;
   std::map<std::string, Attribute> attributes;
+  std::vector<FusedStep> fused = {};
+
+  // For example "MatMul+Add+GELU".
+  std::string label() const;
 
   // Reads an attribute. Throws if it is missing or has another type.
   template <typename T>
