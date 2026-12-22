@@ -20,6 +20,9 @@ constexpr const char* kMatMul =
 constexpr const char* kRmsNorm =
 #include "rmsnorm.glsl.inc"
     ;
+constexpr const char* kRope =
+#include "rope.glsl.inc"
+    ;
 constexpr const char* kSoftmax =
 #include "softmax.glsl.inc"
     ;
@@ -79,6 +82,8 @@ class Generator {
       case OpType::Transpose:
         bind(op_.inputs[0]);
         return perElement(transposedIndex());
+      case OpType::Rope:
+        return rope();
     }
     throw std::logic_error("unknown operation");
   }
@@ -143,6 +148,17 @@ class Generator {
       outputStride *= outputShape_[d];
     }
     return index.empty() ? "0u" : index;
+  }
+
+  Kernel rope() {
+    const int64_t count = elementCount(outputShape_);
+    bind(op_.inputs[0]);
+    bind(op_.inputs[1]);
+    return finish(kRope,
+                  {{"COUNT", literal(count)},
+                   {"POSITIONS", literal(outputShape_[outputShape_.size() - 2])},
+                   {"SIZE", literal(outputShape_.back())}},
+                  {groupCount(count, 64), 1, 1});
   }
 
   Kernel rmsNorm() {

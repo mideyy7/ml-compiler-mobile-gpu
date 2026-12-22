@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from .rope import rope_table
+
 FORMAT_VERSION = 1
 
 
@@ -102,6 +104,13 @@ def _convert(exporter, node, value_of, weight_of, weight_name):
         # PyTorch falls back to the smallest float step when eps is not given.
         eps = float(torch.finfo(torch.float32).eps if eps is None else eps)
         return exporter.op("RMSNorm", [value_of(x), value_of(scale)], name, shape, eps=eps)
+    if kind == "mlc::rope":
+        base, (positions, size) = float(args[1]), shape[-2:]
+        # Layers with the same base share one table.
+        table = exporter.weight(
+            f"rope_{base:g}_{positions}x{size}", rope_table(positions, size, base)
+        )
+        return exporter.op("RoPE", [value_of(args[0]), table], name, shape, base=base)
     if kind in ("reshape", "view"):
         # The recorded output shape already has any -1 filled in.
         return exporter.op("Reshape", [value_of(args[0])], name, shape, shape=[int(s) for s in shape])

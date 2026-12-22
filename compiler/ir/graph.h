@@ -14,7 +14,7 @@ namespace mlc {
 // they read, so all arithmetic is F32.
 enum class DataType { F32, BF16 };
 enum class TensorKind { Input, Weight, Intermediate, Output };
-enum class OpType { MatMul, Add, Mul, Gelu, Softmax, RmsNorm, Reshape, Transpose };
+enum class OpType { MatMul, Add, Mul, Gelu, Softmax, RmsNorm, Reshape, Transpose, Rope };
 
 int64_t byteSize(DataType type);
 

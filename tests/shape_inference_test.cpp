@@ -76,3 +76,10 @@ TEST(fused_steps_keep_the_shape) {
   fused.fused = {{OpType::Softmax}};
   CHECK_THROWS(inferShape(fused, {{2, 8}, {8, 4}}), "cannot fuse Softmax");
 }
+
+TEST(rope_needs_a_matching_table) {
+  const Op rope = op(OpType::Rope, {{"base", 1e4}});
+  CHECK((inferShape(rope, {{1, 4, 128, 256}, {128, 256}}) == Shape{1, 4, 128, 256}));
+  CHECK_THROWS(inferShape(rope, {{1, 4, 128, 256}, {64, 256}}), "does not match");
+  CHECK_THROWS(inferShape(rope, {{128, 3}, {128, 3}}), "even last dimension");
+}

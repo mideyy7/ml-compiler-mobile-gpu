@@ -113,6 +113,19 @@ Shape inferOwnShape(const Op& op, const std::vector<Shape>& inputs) {
       }
       return result;
     }
+    case OpType::Rope: {
+      // Inputs are the values and, for each position, the cosines then the sines.
+      expectInputs(op, inputs, 2);
+      const Shape& x = inputs[0];
+      if (x.size() < 2 || x.back() % 2 != 0) {
+        fail(op, "needs positions and an even last dimension, got " + toString(x));
+      }
+      if (inputs[1] != Shape{x[x.size() - 2], x.back()}) {
+        fail(op, "table " + toString(inputs[1]) + " does not match " + toString(x));
+      }
+      if (!(op.attribute<double>("base") > 0)) fail(op, "base must be positive");
+      return x;
+    }
   }
   fail(op, "unknown operation");
 }

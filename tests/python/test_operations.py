@@ -9,6 +9,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 from pipeline import export_all, run_all  # noqa: E402
+from mlc_export.rope import rope  # noqa: E402
 from torch import nn  # noqa: E402
 
 CASES = 12
@@ -112,6 +113,12 @@ def transpose(rng):
     return lambda x: x.permute(order), (values(rng, shape),)
 
 
+def rotate(rng):
+    shape = random_shape(rng, max_rank=2) + [rng.randint(1, 128), 2 * rng.randint(1, 64)]
+    base = rng.choice([10_000.0, 1_000_000.0])
+    return lambda x: rope(x, base), (values(rng, shape),)
+
+
 OPERATIONS = {
     "Add": lambda rng: binary(rng, torch.add),
     "Mul": lambda rng: binary(rng, torch.mul),
@@ -122,6 +129,7 @@ OPERATIONS = {
     "RMSNorm": rms_norm,
     "Reshape": reshape,
     "Transpose": transpose,
+    "RoPE": rotate,
 }
 
 

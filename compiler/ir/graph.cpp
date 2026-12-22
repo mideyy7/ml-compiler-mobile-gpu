@@ -10,7 +10,8 @@ namespace {
 constexpr const char* kDataTypes[] = {"f32", "bf16"};
 constexpr const char* kTensorKinds[] = {"input", "weight", "intermediate", "output"};
 constexpr const char* kOpTypes[] = {"MatMul",  "Add",     "Mul",     "GELU",
-                                    "Softmax", "RMSNorm", "Reshape", "Transpose"};
+                                    "Softmax", "RMSNorm", "Reshape", "Transpose",
+                                    "RoPE"};
 
 template <typename Enum, std::size_t N>
 Enum parse(const char* const (&names)[N], const std::string& name, const char* what) {
