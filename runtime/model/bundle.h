@@ -1,0 +1,43 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace mlc {
+
+// The contents of a bundle folder, checked but not yet on the GPU.
+struct Bundle {
+  struct Region {
+    bool weights;  // In the weights buffer, otherwise in the tensors buffer.
+    int64_t offset;
+    int64_t bytes;
+  };
+  struct Port {
+    std::string name;
+    Region region;
+  };
+  struct Dispatch {
+    std::string name;    // The operation, for example "MatMul".
+    std::string output;  // The tensor it computes.
+    std::size_t shader;
+    std::array<uint32_t, 3> groups;
+    std::vector<Region> bindings;
+  };
+
+  std::string name;
+  int64_t tensorsBytes;
+  int64_t weightsBytes;
+  std::vector<Port> inputs;
+  std::vector<Port> outputs;
+  std::vector<std::vector<uint32_t>> shaders;
+  std::vector<Dispatch> dispatches;
+  std::filesystem::path weightsFile;
+};
+
+// Throws if a file is missing, damaged, or refers to something out of range.
+Bundle loadBundle(const std::filesystem::path& directory);
+
+}  // namespace mlc

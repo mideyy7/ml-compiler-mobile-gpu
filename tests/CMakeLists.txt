@@ -17,6 +17,12 @@ add_unit_test(importer_test)
 add_unit_test(digit_mlp_test)
 target_compile_definitions(digit_mlp_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models")
 
+# Compiles a model and loads the result, so writer and loader cannot drift apart.
+add_unit_test(bundle_test)
+target_link_libraries(bundle_test PRIVATE mlc_runtime)
+target_compile_definitions(bundle_test PRIVATE MLC_MODELS_DIR="${PROJECT_SOURCE_DIR}/models"
+  MLC_TEMPORARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+
 # Skipped (pytest's "no tests ran" code) on machines without PyTorch.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
