@@ -26,7 +26,7 @@ A milestone starts only once the previous check has passed.
 | 5 | Memory planner | Tests pass, no live tensors overlap, peak reported | done |
 | 6 | Vision transformer | Matches PyTorch with passes on and off | done |
 | 7 | Android runtime | Vision transformer is correct on the Tab A7 | done |
-| 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | |
+| 8 | Gemma on the laptop | Generated tokens are identical to PyTorch | done |
 | 9 | Gemma on the Pixel 9 | Same tokens, generated on the phone | |
 | 10 | MatMul tuning and final run | All figures come from committed Pixel 9 CSVs | |
 
@@ -57,6 +57,11 @@ Add `--fusion`, `--memory` or both to `mlc compile` to turn the passes on.
 `notebooks/01_export.ipynb` retrains and re-exports the models. It needs `torch`,
 `torchvision` and `matplotlib`.
 
+To run Gemma 3 270M, accept its licence on
+[Hugging Face](https://huggingface.co/google/gemma-3-270m-it), log in with `hf auth login`,
+install `transformers`, and run `scripts/gemma_laptop.sh`. Its weights are not in this
+repository.
+
 For an Android device, install `android-platform-tools` and `android-ndk`, connect
 the device with USB debugging on, and run:
 
@@ -76,6 +81,28 @@ scripts/device_tests.sh                   # random operations and graphs
 - Laptop numbers are for development. Headline results will come from the Pixel 9.
 - Time per dispatch is measured in separate runs, because timing every dispatch slows
   the whole run down.
+
+### Gemma 3 270M on an Apple M1
+
+All 18 layers with the official weights, a fixed window of 128 tokens, and the whole window
+run again for every new token.
+
+| | No passes | Fusion | Memory | Both |
+|---|---|---|---|---|
+| Dispatches | 604 | 532 | 604 | 532 |
+| Memory for tensors | 239.7 MB | 192.5 MB | 3.8 MB | 3.1 MB |
+| Least possible memory | 3.8 MB | 3.1 MB | 3.8 MB | 3.1 MB |
+| Final scores outside the limits | 0 of 2,621,440 | 0 | 0 | 0 |
+| Tokens identical to Hugging Face | 166 of 166 | not run | not run | 166 of 166 |
+
+- One token takes about 0.29 s, with or without the passes. This is a quick measurement,
+  not a controlled benchmark.
+- The final scores have their own error limit, 0.001 plus 0.01% of the value, set before
+  the first GPU run. Two PyTorch versions of the model already differ by 0.0004.
+- **One check misses the general limit.** After the first layer alone, 31 of 819,200 values
+  are outside it. They are values near zero, left when numbers in the thousands cancel out.
+  Against 64-bit arithmetic the GPU's largest error is 0.00095 and PyTorch's own is 0.00104,
+  so the limit was left alone and the miss is reported here.
 
 ### Development results on an Apple M1
 
