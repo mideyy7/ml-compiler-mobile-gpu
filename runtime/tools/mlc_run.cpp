@@ -1,10 +1,11 @@
 // Runs a bundle and compares it with PyTorch's answers.
 //
-// Usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores]
+// Usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores] [--save FILE]
 //
 // INPUTS holds one or more samples, each with every model input in order.
 // EXPECTED holds the matching outputs. Both are raw 32-bit floats.
 // --gemma-scores uses the error limits for the full Gemma model (support/compare.h).
+// --save writes the outputs, laid out like EXPECTED, to look into a failure.
 // Exits with 0 only if every element of every sample is within the limits.
 
 #include <cstdio>
@@ -43,19 +44,22 @@ std::size_t totalFloats(const std::vector<mlc::Bundle::Port>& ports) {
 int main(int argc, char** argv) {
   bool validate = false;
   mlc::Limits limits;
+  const char* savePath = nullptr;
   bool understood = argc >= 4;
   for (int i = 4; i < argc; ++i) {
     if (std::strcmp(argv[i], "--validate") == 0) {
       validate = true;
     } else if (std::strcmp(argv[i], "--gemma-scores") == 0) {
       limits = mlc::kGemmaScoreLimits;
+    } else if (std::strcmp(argv[i], "--save") == 0 && i + 1 < argc) {
+      savePath = argv[++i];
     } else {
       understood = false;
     }
   }
   if (!understood) {
     std::fprintf(stderr,
-                 "usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores]\n");
+                 "usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores] [--save FILE]\n");
     return 2;
   }
   try {
@@ -85,6 +89,13 @@ int main(int argc, char** argv) {
         const std::vector<float> output = model.output(i);
         actual.insert(actual.end(), output.begin(), output.end());
       }
+    }
+
+    if (savePath != nullptr) {
+      std::ofstream file(savePath, std::ios::binary);
+      file.write(reinterpret_cast<const char*>(actual.data()),
+                 static_cast<std::streamsize>(actual.size() * sizeof(float)));
+      if (!file.flush()) throw std::runtime_error(std::string("cannot write ") + savePath);
     }
 
     const mlc::Comparison result = mlc::compare(actual, expected, limits);
