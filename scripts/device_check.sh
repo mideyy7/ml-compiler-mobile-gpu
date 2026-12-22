@@ -18,22 +18,9 @@ while getopts "s:u:" option; do
   esac
 done
 
-if ! "${adb[@]}" get-state >/dev/null; then
-  echo "No usable device. Check the cable, USB debugging, and the prompt on its screen." >&2
-  exit 1
-fi
+source scripts/device_common.sh
+prepare_device
 
-property() { "${adb[@]}" shell getprop "$1" | tr -d '\r'; }
-model="$(property ro.product.model)"
-abi="$(property ro.product.cpu.abi)"
-echo "Found $model ($abi), Android $(property ro.build.version.release)"
-
-if ! build_log="$(scripts/build_android.sh "$abi" 2>&1)"; then
-  echo "$build_log" >&2
-  exit 1
-fi
-
-remote=/data/local/tmp/mlc
 "${adb[@]}" shell mkdir -p "$remote"
 "${adb[@]}" push "build-android-$abi/runtime/device_check" "$remote/" >/dev/null
 "${adb[@]}" shell chmod 755 "$remote/device_check"
@@ -42,7 +29,6 @@ remote=/data/local/tmp/mlc
 status=0
 "${adb[@]}" shell "$remote/device_check" --csv "$remote/report.csv" || status=$?
 
-slug="$(echo "$model" | tr '[:upper:] ' '[:lower:]_' | tr -cd '[:alnum:]_-')"
 report="results/devices/$slug.csv"
 mkdir -p results/devices
 "${adb[@]}" pull "$remote/report.csv" "$report" >/dev/null
@@ -50,7 +36,7 @@ mkdir -p results/devices
   echo "model,$model"
   echo "abi,$abi"
   echo "soc,$(property ro.board.platform)"
-  echo "android_version,$(property ro.build.version.release)"
+  echo "android_version,$android"
   echo "android_build,$(property ro.build.display.id)"
   echo "security_patch,$(property ro.build.version.security_patch)"
   echo "ram_kb,$("${adb[@]}" shell cat /proc/meminfo | awk '/MemTotal/ {print $2}')"
