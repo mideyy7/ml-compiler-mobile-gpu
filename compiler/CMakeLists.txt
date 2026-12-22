@@ -2,5 +2,6 @@ add_library(mlc_compiler STATIC
   ir/graph.cpp
   ir/printer.cpp
   ir/shape.cpp
+  ir/shape_inference.cpp
 )
 target_include_directories(mlc_compiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
