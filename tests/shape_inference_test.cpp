@@ -36,3 +36,16 @@ TEST(multiplies_matrices) {
   CHECK_THROWS(inferShape(op(OpType::MatMul), {{2, 1, 3}, {3, 3, 4}}), "cannot broadcast");
   CHECK_THROWS(inferShape(op(OpType::MatMul), {{3}, {3, 4}}), "at least 2 dimensions");
 }
+
+TEST(softmax_works_on_the_last_axis_only) {
+  CHECK((inferShape(op(OpType::Softmax, {{"axis", int64_t{-1}}}), {{2, 10}}) == Shape{2, 10}));
+  CHECK((inferShape(op(OpType::Softmax, {{"axis", int64_t{1}}}), {{2, 10}}) == Shape{2, 10}));
+  CHECK_THROWS(inferShape(op(OpType::Softmax, {{"axis", int64_t{0}}}), {{2, 10}}), "last axis");
+}
+
+TEST(rms_norm_needs_a_matching_scale) {
+  const Op norm = op(OpType::RmsNorm, {{"eps", 1e-6}});
+  CHECK((inferShape(norm, {{1, 128, 640}, {640}}) == Shape{1, 128, 640}));
+  CHECK_THROWS(inferShape(norm, {{1, 128, 640}, {128}}), "does not match the last dimension");
+  CHECK_THROWS(inferShape(op(OpType::RmsNorm, {{"eps", -1.0}}), {{4}, {4}}), "not be negative");
+}

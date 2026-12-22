@@ -65,8 +65,25 @@ Shape inferShape(const Op& op, const std::vector<Shape>& inputs) {
       result.push_back(columns);
       return result;
     }
-    case OpType::Softmax:
-    case OpType::RmsNorm:
+    case OpType::Softmax: {
+      expectInputs(op, inputs, 1);
+      const int64_t axis = op.attribute<int64_t>("axis");
+      const auto rank = static_cast<int64_t>(inputs[0].size());
+      if (rank == 0 || (axis != -1 && axis != rank - 1)) {
+        fail(op, "only the last axis is supported, got axis " + std::to_string(axis));
+      }
+      return inputs[0];
+    }
+    case OpType::RmsNorm: {
+      // Inputs are the values and one scale per element of the last dimension.
+      expectInputs(op, inputs, 2);
+      if (inputs[0].empty() || inputs[1] != Shape{inputs[0].back()}) {
+        fail(op, "scale " + toString(inputs[1]) + " does not match the last dimension of " +
+                     toString(inputs[0]));
+      }
+      if (!(op.attribute<double>("eps") >= 0)) fail(op, "eps must not be negative");
+      return inputs[0];
+    }
     case OpType::Reshape:
     case OpType::Transpose:
       break;
