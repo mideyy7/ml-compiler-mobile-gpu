@@ -70,12 +70,39 @@ def softmax(rng):
     return lambda x: torch.softmax(x, -1), (x,)
 
 
+def rms_norm(rng):
+    x = values(rng, random_shape(rng))
+    if x.dim() > 1:
+        x[0] = 0.0  # Only eps keeps an all-zero row from dividing by zero.
+    eps = rng.choice([None, 1e-6, 1e-2])
+    return (
+        lambda x, scale: nn.functional.rms_norm(x, scale.shape, scale, eps),
+        (x, values(rng, x.shape[-1:])),
+    )
+
+
+def reshape(rng):
+    shape = random_shape(rng)
+    flat = [size for size in shape for size in ([2, size // 2] if size % 2 == 0 else [size])]
+    target = rng.choice([[-1], [1, *shape], flat, [shape[0], -1]])
+    return lambda x: x.reshape(target), (values(rng, shape),)
+
+
+def transpose(rng):
+    shape = random_shape(rng)
+    order = rng.sample(range(len(shape)), len(shape))
+    return lambda x: x.permute(order), (values(rng, shape),)
+
+
 OPERATIONS = {
     "Add": lambda rng: binary(rng, torch.add),
     "Mul": lambda rng: binary(rng, torch.mul),
     "MatMul": matmul,
     "GELU": gelu,
     "Softmax": softmax,
+    "RMSNorm": rms_norm,
+    "Reshape": reshape,
+    "Transpose": transpose,
 }
 
 

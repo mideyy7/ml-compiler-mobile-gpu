@@ -36,12 +36,13 @@ class RandomGraph(nn.Module):
         shapes = [(self.size, self.size), (1, self.size), (self.size, 1)]
         self.inputs = [shapes[0]] + rng.choices(shapes, k=rng.randint(0, 2))
         self.weight = nn.Parameter(torch.randn(self.size, self.size))
+        self.scale = nn.Parameter(torch.randn(self.size))
         square = [i for i, shape in enumerate(self.inputs) if shape == shapes[0]]
         count = len(self.inputs)
         self.steps = []
         for _ in range(rng.randint(4, 14)):
             kind = rng.choice(["matmul", "matmul_weight", "add", "add", "mul", "mul", "gelu",
-                               "gelu", "softmax"])
+                               "gelu", "softmax", "rms_norm", "reshape", "transpose"])
             # Mostly continue from recent values, which makes long fusable chains.
             a = rng.choice(square[-2:]) if rng.random() < 0.8 else rng.choice(square)
             b = rng.choice(square) if kind == "matmul" else rng.randrange(count)
@@ -66,6 +67,9 @@ class RandomGraph(nn.Module):
                 "mul": lambda: x * y,
                 "gelu": lambda: nn.functional.gelu(x, approximate="tanh"),
                 "softmax": lambda: torch.softmax(x, -1),
+                "rms_norm": lambda: nn.functional.rms_norm(x, (self.size,), self.scale, 1e-6),
+                "reshape": lambda: x.reshape(1, -1).reshape(self.size, self.size),
+                "transpose": lambda: x.transpose(0, 1),
             }[kind]())
         return tuple(values[i] for i in self.outputs)
 

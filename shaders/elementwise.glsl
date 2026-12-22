@@ -1,5 +1,7 @@
 #version 450
-// Applies a chain of element-wise operations, one output element per invocation.
+// One output element per invocation: reads one input element, then applies any
+// element-wise steps. Also copies for Reshape and Transpose, where only the
+// place to read from differs.
 layout(local_size_x = 64) in;
 
 $BINDINGS$

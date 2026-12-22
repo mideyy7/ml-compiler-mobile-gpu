@@ -1,6 +1,8 @@
 #include "codegen/kernel.h"
 
+#include <iomanip>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -14,6 +16,9 @@ constexpr const char* kElementwise =
     ;
 constexpr const char* kMatMul =
 #include "matmul.glsl.inc"
+    ;
+constexpr const char* kRmsNorm =
+#include "rmsnorm.glsl.inc"
     ;
 constexpr const char* kSoftmax =
 #include "softmax.glsl.inc"
@@ -66,11 +71,16 @@ class Generator {
       case OpType::Softmax:
         return softmax();
       case OpType::RmsNorm:
+        return rmsNorm();
       case OpType::Reshape:
+        // The elements keep their order, so this is a plain copy.
+        bind(op_.inputs[0]);
+        return perElement("i");
       case OpType::Transpose:
-        break;
+        bind(op_.inputs[0]);
+        return perElement(transposedIndex());
     }
-    throw std::runtime_error(std::string("no shader for ") + toString(op_.type) + " yet");
+    throw std::logic_error("unknown operation");
   }
 
  private:
@@ -104,11 +114,47 @@ class Generator {
     } else {
       addStep(op_.type, op_.inputs[1]);
     }
+    return perElement(broadcastIndex(shape(op_.inputs[0]), outputShape_, "i"));
+  }
+
+  // One invocation per output element `i`, which starts from in0[source].
+  Kernel perElement(const std::string& source) {
     const int64_t count = elementCount(outputShape_);
-    return finish(kElementwise,
-                  {{"COUNT", literal(count)},
-                   {"SOURCE", broadcastIndex(shape(op_.inputs[0]), outputShape_, "i")}},
+    return finish(kElementwise, {{"COUNT", literal(count)}, {"SOURCE", source}},
                   {groupCount(count, 64), 1, 1});
+  }
+
+  // Where output element `i` of a Transpose comes from. Splits `i` into one
+  // coordinate per output dimension, then steps through the input with those.
+  std::string transposedIndex() const {
+    const Shape& input = shape(op_.inputs[0]);
+    const auto& perm = op_.attribute<std::vector<int64_t>>("perm");
+    std::vector<int64_t> inputStride(input.size(), 1);
+    for (std::size_t d = input.size(); d-- > 1;) inputStride[d - 1] = inputStride[d] * input[d];
+
+    std::string index;
+    int64_t outputStride = 1;
+    for (std::size_t d = outputShape_.size(); d-- > 0;) {
+      if (outputShape_[d] == 1) continue;  // The coordinate is always 0.
+      const int64_t step = inputStride[static_cast<std::size_t>(perm[d])];
+      if (!index.empty()) index += " + ";
+      index += "i / " + literal(outputStride) + " % " + literal(outputShape_[d]) + " * " +
+               literal(step);
+      outputStride *= outputShape_[d];
+    }
+    return index.empty() ? "0u" : index;
+  }
+
+  Kernel rmsNorm() {
+    const int64_t size = outputShape_.back();
+    const int64_t rows = elementCount(outputShape_) / size;
+    std::ostringstream eps;
+    eps << std::scientific << std::setprecision(9) << op_.attribute<double>("eps");
+    bind(op_.inputs[0]);
+    bind(op_.inputs[1]);
+    return finish(kRmsNorm,
+                  {{"ROWS", literal(rows)}, {"SIZE", literal(size)}, {"EPS", eps.str()}},
+                  {groupCount(rows, 16), 1, 1});
   }
 
   Kernel matmul() {

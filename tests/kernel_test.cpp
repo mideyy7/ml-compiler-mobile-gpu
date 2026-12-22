@@ -91,3 +91,24 @@ TEST(generates_fused_steps_in_order) {
                  "  value = value * in3[i];\n"));
   CHECK((kernel.inputs == std::vector<TensorId>{0, 1, 2, 3}));
 }
+
+TEST(generates_rms_norm) {
+  const Kernel kernel =
+      kernelFor(op(OpType::RmsNorm, {{"eps", 1e-6}}), {{4, 20, 64}, {64}, {4, 20, 64}});
+  CHECK(contains(kernel, "const uint ROWS = 80u;"));
+  CHECK(contains(kernel, "const float EPS = 1.000000000e-06;"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{5, 1, 1}));
+}
+
+TEST(reshape_copies) {
+  const Kernel kernel = kernelFor(op(OpType::Reshape, {{"shape", Shape{8, 16}}}), {{128}, {8, 16}});
+  CHECK(contains(kernel, "result[i] = finish(in0[i], i);"));
+}
+
+TEST(transpose_steps_through_the_input) {
+  // Output element [a, b, c] is input element [b, a, c].
+  const Op swap = op(OpType::Transpose, {{"perm", std::vector<int64_t>{1, 0, 2}}});
+  CHECK(contains(kernelFor(swap, {{2, 3, 5}, {3, 2, 5}}),
+                 "in0[i / 1u % 5u * 1u + i / 5u % 2u * 15u + i / 10u % 3u * 5u]"));
+  CHECK(contains(kernelFor(swap, {{1, 1, 1}, {1, 1, 1}}), "in0[0u]"));
+}

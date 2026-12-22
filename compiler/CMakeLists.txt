@@ -18,7 +18,7 @@ add_library(mlc_compiler STATIC
 target_include_directories(mlc_compiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(mlc_compiler SYSTEM PRIVATE ${SHADERC_INCLUDE_DIR})
 target_link_libraries(mlc_compiler PUBLIC mlc_support PRIVATE ${SHADERC_LIBRARY})
-foreach(template elementwise matmul softmax)
+foreach(template elementwise matmul rmsnorm softmax)
   embed_template(mlc_compiler ${PROJECT_SOURCE_DIR}/shaders/${template}.glsl)
 endforeach()
 
