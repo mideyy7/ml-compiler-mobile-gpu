@@ -19,7 +19,7 @@ void main() {
   uint b = ($BATCH_B$) * INNER * COLUMNS + column;
   float value = 0.0;
   for (uint k = 0u; k < INNER; ++k) {
-    value += in0[a + k] * in1[b + k * COLUMNS];
+    value += in0(a + k) * in1(b + k * COLUMNS);
   }
 
   uint i = (batch * ROWS + row) * COLUMNS + column;

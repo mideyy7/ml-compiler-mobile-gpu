@@ -77,6 +77,10 @@ std::vector<std::string> findProblems(const Graph& graph) {
     } catch (const std::exception& error) {
       problems.push_back(describe(tensor) + ": " + error.what());
     }
+    if (tensor.type != DataType::F32 && tensor.kind != TensorKind::Weight) {
+      problems.push_back(describe(tensor) + " is " + toString(tensor.type) +
+                         ", which only weights may be");
+    }
     available[i] = tensor.kind == TensorKind::Input || tensor.kind == TensorKind::Weight;
     hasOutput = hasOutput || tensor.kind == TensorKind::Output;
   }

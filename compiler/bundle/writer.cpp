@@ -74,9 +74,10 @@ void writeBundle(const Graph& graph, const MemoryPlan& plan,
     const auto index = static_cast<std::size_t>(id);
     const bool weight = tensor.kind == TensorKind::Weight;
     std::ostringstream out;
+    // Shaders read whole 32-bit words. Weights are padded, so there is room.
     out << "{\"buffer\": " << (weight ? "\"weights\"" : "\"tensors\"")
         << ", \"offset\": " << (weight ? weightOffsets : plan.offsets)[index]
-        << ", \"bytes\": " << tensor.bytes() << "}";
+        << ", \"bytes\": " << (tensor.bytes() + 3) / 4 * 4 << "}";
     return out.str();
   };
 

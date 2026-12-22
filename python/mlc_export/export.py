@@ -34,11 +34,19 @@ class _Exporter:
 
     def weight(self, name, value):
         if name not in self.weight_ids:
-            data = value.detach().cpu().to(torch.float32).contiguous().numpy()
-            self.weight_ids[name] = self.tensor(name, "weight", data.shape)
+            value = value.detach().cpu().to(torch.float32).contiguous()
+            self.weight_ids[name] = self.tensor(name, "weight", value.shape)
             self.tensors[-1]["offset"] = self.weight_bytes
+            # Matrices that came from bf16 go back to it, but only if nothing is lost.
+            half = value.to(torch.bfloat16)
+            if value.dim() >= 2 and torch.equal(half.to(torch.float32), value):
+                self.tensors[-1]["dtype"] = "bf16"
+                data = half.view(torch.int16).numpy().astype("<i2").tobytes()
+            else:
+                data = value.numpy().astype("<f4").tobytes()
+            data += bytes(-len(data) % 4)  # So that the next weight starts on a whole word.
             self.weights.append(data)
-            self.weight_bytes += data.nbytes
+            self.weight_bytes += len(data)
         return self.weight_ids[name]
 
     def op(self, op_type, inputs, name, shape, /, **attributes):
@@ -114,7 +122,7 @@ def _as_tuple(inputs):
 
 
 def export_graph(model, example, name):
-    """Returns (model.json as a dict, list of weight arrays in file order)."""
+    """Returns (model.json as a dict, list of the weights' bytes in file order)."""
     model = model.eval()
     program = torch.export.export(model, _as_tuple(example))
     signature = program.graph_signature
@@ -192,7 +200,7 @@ def export_model(model, example, directory, name, samples=None):
     (directory / "model.json").write_text(_dump(document), encoding="utf-8")
     with open(directory / "weights.bin", "wb") as file:
         for data in weights:
-            file.write(data.astype("<f4").tobytes())
+            file.write(data)
 
     samples = [_as_tuple(s) for s in ([example] if samples is None else samples)]
     with torch.no_grad():

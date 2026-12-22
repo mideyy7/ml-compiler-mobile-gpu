@@ -130,3 +130,20 @@ def test_outputs_must_be_in_order(tmp_path):
     assert np.fromfile(tmp_path / "expected.bin", "<f4").tolist() == [2, 3, 4, 6]
     with pytest.raises(UnsupportedOperation, match="in the order computed"):
         export_model(Two(True), x, tmp_path, "test")
+
+
+def test_stores_bf16_only_when_nothing_is_lost(tmp_path):
+    exact = nn.Linear(3, 3, bias=False)
+    exact.weight.data = exact.weight.data.to(torch.bfloat16).float()
+    document = export_model(exact, torch.randn(1, 3), tmp_path, "test")
+    weight = next(t for t in document["tensors"] if t["kind"] == "weight")
+    assert weight["dtype"] == "bf16"
+    # 9 values of 2 bytes, padded to a whole number of 4-byte words.
+    data = (tmp_path / "weights.bin").read_bytes()
+    assert len(data) == 20
+    half = torch.from_numpy(np.frombuffer(data[:18], "<i2").copy()).view(torch.bfloat16)
+    assert torch.equal(half.float().reshape(3, 3), exact.weight.T)
+
+    exact.weight.data[0, 0] = 1 + 2**-20
+    document = export_model(exact, torch.randn(1, 3), tmp_path, "test")
+    assert next(t for t in document["tensors"] if t["kind"] == "weight")["dtype"] == "f32"

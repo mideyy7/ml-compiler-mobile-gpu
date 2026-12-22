@@ -9,5 +9,5 @@ $FINISH$
 void main() {
   uint i = gl_GlobalInvocationID.x;
   if (i >= $COUNT$) return;
-  result[i] = finish(in0[$SOURCE$], i);
+  result[i] = finish(in0($SOURCE$), i);
 }

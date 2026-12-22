@@ -56,6 +56,24 @@ def matmul(rng):
     return torch.matmul, (a, b)
 
 
+class HalfWeight(nn.Module):
+    """Multiplies by a matrix that the exporter can store as bf16."""
+
+    def __init__(self, rng):
+        super().__init__()
+        self.inner, columns = rng.randint(1, 60), rng.randint(1, 60)
+        weight = values(rng, [self.inner, columns])
+        self.weight = nn.Parameter(weight.to(torch.bfloat16).float())
+
+    def forward(self, x):
+        return torch.matmul(x, self.weight)
+
+
+def matmul_bf16(rng):
+    model = HalfWeight(rng)
+    return model, (values(rng, [rng.randint(1, 30), model.inner]),)
+
+
 def gelu(rng):
     x = values(rng, random_shape(rng))
     # Large values overflow a careless tanh.
@@ -98,6 +116,7 @@ OPERATIONS = {
     "Add": lambda rng: binary(rng, torch.add),
     "Mul": lambda rng: binary(rng, torch.mul),
     "MatMul": matmul,
+    "MatMul_bf16": matmul_bf16,
     "GELU": gelu,
     "Softmax": softmax,
     "RMSNorm": rms_norm,
@@ -110,7 +129,7 @@ def random_case(name, number):
     rng = random.Random(f"{name}-{number}")
     torch.manual_seed(rng.randrange(2**31))
     function, inputs = OPERATIONS[name](rng)
-    return Apply(function), inputs
+    return function if isinstance(function, nn.Module) else Apply(function), inputs
 
 
 @pytest.mark.parametrize("name", OPERATIONS)

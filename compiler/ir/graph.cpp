@@ -7,7 +7,7 @@ namespace mlc {
 namespace {
 
 // Names used in model.json, in the order of each enum.
-constexpr const char* kDataTypes[] = {"f32"};
+constexpr const char* kDataTypes[] = {"f32", "bf16"};
 constexpr const char* kTensorKinds[] = {"input", "weight", "intermediate", "output"};
 constexpr const char* kOpTypes[] = {"MatMul",  "Add",     "Mul",     "GELU",
                                     "Softmax", "RMSNorm", "Reshape", "Transpose"};
@@ -22,7 +22,7 @@ Enum parse(const char* const (&names)[N], const std::string& name, const char* w
 
 }  // namespace
 
-int64_t byteSize(DataType) { return 4; }
+int64_t byteSize(DataType type) { return type == DataType::BF16 ? 2 : 4; }
 
 const char* toString(DataType type) { return kDataTypes[static_cast<int>(type)]; }
 const char* toString(TensorKind kind) { return kTensorKinds[static_cast<int>(kind)]; }

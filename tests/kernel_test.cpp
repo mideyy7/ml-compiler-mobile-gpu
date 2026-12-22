@@ -35,7 +35,7 @@ bool contains(const Kernel& kernel, const std::string& text) {
 
 TEST(generates_add_with_a_broadcast_bias) {
   const Kernel kernel = kernelFor(op(OpType::Add), {{4, 128}, {128}, {4, 128}});
-  CHECK(contains(kernel, "value = value + in1[(i % 128u)];"));
+  CHECK(contains(kernel, "value = value + in1((i % 128u));"));
   CHECK((kernel.groups == std::array<uint32_t, 3>{8, 1, 1}));
   CHECK((kernel.inputs == std::vector<TensorId>{0, 1}));
   CHECK(kernel.output == 2);
@@ -43,7 +43,7 @@ TEST(generates_add_with_a_broadcast_bias) {
 
 TEST(generates_mul_when_the_first_input_broadcasts) {
   const Kernel kernel = kernelFor(op(OpType::Mul), {{1}, {65}, {65}});
-  CHECK(contains(kernel, "finish(in0[0u], i)"));
+  CHECK(contains(kernel, "finish(in0(0u), i)"));
   CHECK((kernel.groups == std::array<uint32_t, 3>{2, 1, 1}));
 }
 
@@ -86,9 +86,9 @@ TEST(generates_fused_steps_in_order) {
   fused.fused = {{OpType::Add, 2}, {OpType::Gelu}, {OpType::Mul, 3}};
   const Kernel kernel = kernelFor(fused, {{2, 8}, {8, 4}, {4}, {2, 4}, {2, 4}});
   CHECK(contains(kernel,
-                 "  value = value + in2[(i % 4u)];\n"
+                 "  value = value + in2((i % 4u));\n"
                  "  value = gelu(value);\n"
-                 "  value = value * in3[i];\n"));
+                 "  value = value * in3(i);\n"));
   CHECK((kernel.inputs == std::vector<TensorId>{0, 1, 2, 3}));
 }
 
@@ -102,13 +102,31 @@ TEST(generates_rms_norm) {
 
 TEST(reshape_copies) {
   const Kernel kernel = kernelFor(op(OpType::Reshape, {{"shape", Shape{8, 16}}}), {{128}, {8, 16}});
-  CHECK(contains(kernel, "result[i] = finish(in0[i], i);"));
+  CHECK(contains(kernel, "result[i] = finish(in0(i), i);"));
 }
 
 TEST(transpose_steps_through_the_input) {
   // Output element [a, b, c] is input element [b, a, c].
   const Op swap = op(OpType::Transpose, {{"perm", std::vector<int64_t>{1, 0, 2}}});
   CHECK(contains(kernelFor(swap, {{2, 3, 5}, {3, 2, 5}}),
-                 "in0[i / 1u % 5u * 1u + i / 5u % 2u * 15u + i / 10u % 3u * 5u]"));
-  CHECK(contains(kernelFor(swap, {{1, 1, 1}, {1, 1, 1}}), "in0[0u]"));
+                 "in0(i / 1u % 5u * 1u + i / 5u % 2u * 15u + i / 10u % 3u * 5u)"));
+  CHECK(contains(kernelFor(swap, {{1, 1, 1}, {1, 1, 1}}), "in0(0u)"));
+}
+
+TEST(expands_bf16_weights_as_they_are_read) {
+  Graph graph;
+  graph.addTensor({.name = "x", .shape = {1, 4}});
+  graph.addTensor({.name = "w",
+                   .shape = {4, 2},
+                   .type = DataType::BF16,
+                   .kind = TensorKind::Weight});
+  graph.addTensor({.name = "y", .shape = {1, 2}});
+  CHECK(graph.tensor(1).bytes() == 16);
+  Op matmul = op(OpType::MatMul);
+  matmul.inputs = {0, 1};
+  matmul.output = 2;
+  const Kernel kernel = generateKernel(graph, matmul);
+  compileToSpirv(kernel.glsl);
+  CHECK(contains(kernel, "float data0[]"));
+  CHECK(contains(kernel, "uint data1[]"));
 }

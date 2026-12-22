@@ -86,7 +86,7 @@ class Generator {
  private:
   const Shape& shape(TensorId id) const { return graph_.tensor(id).shape; }
 
-  // Binds a tensor for reading and returns its array name in the shader.
+  // Binds a tensor for reading. Returns the shader function that reads one element.
   std::string bind(TensorId id) {
     inputs_.push_back(id);
     return "in" + std::to_string(inputs_.size() - 1);
@@ -101,7 +101,7 @@ class Generator {
     }
     const std::string operand = bind(other);
     steps_ += std::string("  value = value ") + (type == OpType::Add ? "+ " : "* ") + operand +
-              "[" + broadcastIndex(shape(other), outputShape_, "i") + "];\n";
+              "(" + broadcastIndex(shape(other), outputShape_, "i") + ");\n";
   }
 
   Kernel elementwise() {
@@ -193,8 +193,14 @@ class Generator {
     std::string bindings;
     for (std::size_t i = 0; i < inputs_.size(); ++i) {
       const std::string n = std::to_string(i);
-      bindings += "layout(std430, set = 0, binding = " + n + ") readonly buffer In" + n +
-                  " { float in" + n + "[]; };\n";
+      const bool half = graph_.tensor(inputs_[i]).type == DataType::BF16;
+      bindings += "layout(std430, set = 0, binding = " + n + ") readonly buffer In" + n + " { " +
+                  (half ? "uint" : "float") + " data" + n + "[]; };\n" + "float in" + n +
+                  "(uint i) { return ";
+      // Two bf16 values share a word, the first in the lower half.
+      bindings += half ? "uintBitsToFloat((i & 1u) == 0u ? data" + n + "[i >> 1] << 16 : data" + n +
+                             "[i >> 1] & 0xffff0000u); }\n"
+                       : "data" + n + "[i]; }\n";
     }
     bindings += "layout(std430, set = 0, binding = " + std::to_string(inputs_.size()) +
                 ") writeonly buffer Result { float result[]; };\n";

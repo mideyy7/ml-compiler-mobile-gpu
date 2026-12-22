@@ -10,7 +10,9 @@
 
 namespace mlc {
 
-enum class DataType { F32 };
+// BF16 is the upper half of an F32. Only weights use it: shaders expand it as
+// they read, so all arithmetic is F32.
+enum class DataType { F32, BF16 };
 enum class TensorKind { Input, Weight, Intermediate, Output };
 enum class OpType { MatMul, Add, Mul, Gelu, Softmax, RmsNorm, Reshape, Transpose };
 

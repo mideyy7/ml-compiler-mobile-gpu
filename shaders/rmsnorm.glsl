@@ -15,11 +15,11 @@ void main() {
   uint start = row * SIZE;
 
   float total = 0.0;
-  for (uint k = 0u; k < SIZE; ++k) total += in0[start + k] * in0[start + k];
+  for (uint k = 0u; k < SIZE; ++k) total += in0(start + k) * in0(start + k);
   float root = sqrt(total / float(SIZE) + EPS);
 
   for (uint k = 0u; k < SIZE; ++k) {
     uint i = start + k;
-    result[i] = finish(in0[i] / root * in1[k], i);
+    result[i] = finish(in0(i) / root * in1(k), i);
   }
 }
