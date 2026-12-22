@@ -1,0 +1,13 @@
+device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,tensor_bytes_without_reuse,tensor_bytes_lower_bound,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
+Apple M1,digit_vit,none,1,10402,macOS 15.8.3,mains,20,100,63,272128,272128,23808,3194,3489.29,4136.96,4878.25
+Apple M1,digit_vit,fusion,1,10402,macOS 15.8.3,mains,20,100,48,198144,198144,23808,2498,2741.33,3358.29,3891.67
+Apple M1,digit_vit,memory,1,10402,macOS 15.8.3,mains,20,100,63,23808,272128,23808,3200.42,3332.58,4267.5,4745
+Apple M1,digit_vit,both,1,10402,macOS 15.8.3,mains,20,100,48,23808,198144,23808,2485.67,2628.33,3300.21,3814.92
+Apple M1,digit_vit,fusion,2,10402,macOS 15.8.3,mains,20,100,48,198144,198144,23808,2510,2640.96,3367.12,3707.96
+Apple M1,digit_vit,memory,2,10402,macOS 15.8.3,mains,20,100,63,23808,272128,23808,3207.71,3356.62,4216.46,4632.62
+Apple M1,digit_vit,both,2,10402,macOS 15.8.3,mains,20,100,48,23808,198144,23808,2471.25,2613.88,3239.33,4252.29
+Apple M1,digit_vit,none,2,10402,macOS 15.8.3,mains,20,100,63,272128,272128,23808,2307.67,3286.21,3534.08,7181.21
+Apple M1,digit_vit,memory,3,10402,macOS 15.8.3,mains,20,100,63,23808,272128,23808,3198.17,3372.04,4180.67,4630
+Apple M1,digit_vit,both,3,10402,macOS 15.8.3,mains,20,100,48,23808,198144,23808,2512.83,2628.88,3369.38,3742.08
+Apple M1,digit_vit,none,3,10402,macOS 15.8.3,mains,20,100,63,272128,272128,23808,3224.17,3358.29,4350.71,4609.46
+Apple M1,digit_vit,fusion,3,10402,macOS 15.8.3,mains,20,100,48,198144,198144,23808,2203,2440.04,3113.62,3477.21
