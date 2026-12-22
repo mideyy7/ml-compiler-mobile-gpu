@@ -142,6 +142,10 @@ TEST(generates_a_tiled_matmul) {
   CHECK(contains(even, "vec4 result[]"));
   CHECK(!contains(even, "min("));  // Nothing can reach past the edge.
 
+  // 12 rows of tiles in workgroups of 5 leave some invocations without a tile.
+  matmul.tiling = parseTiling("4x8@8x5");
+  CHECK(contains(kernelFor(matmul, {{48, 8}, {8, 64}, {48, 64}}), "< ROWS) {"));
+
   // Sizes that are not multiples of 4 fall back to single reads.
   const Kernel odd = kernelFor(matmul, {{3, 5}, {5, 7}, {3, 7}});
   CHECK((odd.groups == std::array<uint32_t, 3>{1, 1, 1}));

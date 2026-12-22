@@ -229,14 +229,17 @@ class Generator {
     const auto s = [](int64_t value) { return std::to_string(value); };
     const int64_t vectors = t.columns / 4;
     const bool wideB = columns % 4 == 0;
-    const bool wholeRows = rows % t.rows == 0;
-    const bool wholeColumns = columns % t.columns == 0;
+    // Without a tile across the edge there would be nothing to check. The checks
+    // are still kept if some invocations of a workgroup have no tile and return
+    // early: an Adreno 610 then loses writes of the others.
+    const bool fullGroups = rows % (t.rows * t.groupRows) == 0 &&
+                            columns % (t.columns * t.groupColumns) == 0;
     std::string setup, body, tail, write;
 
     for (int64_t r = 0; r < t.rows; ++r) {
       const std::string at = "row + " + literal(r);
       setup += "  uint a" + s(r) + " = a + " +
-               (wholeRows ? "(" + at + ")" : "min(" + at + ", ROWS - 1u)") + " * INNER;\n";
+               (fullGroups ? "(" + at + ")" : "min(" + at + ", ROWS - 1u)") + " * INNER;\n";
       for (int64_t v = 0; v < vectors; ++v) {
         setup += "  vec4 sum" + s(r) + "_" + s(v) + " = vec4(0.0);\n";
       }
@@ -245,7 +248,7 @@ class Generator {
       const std::string at = "column + " + literal(4 * v);
       if (wideB) {
         setup += "  uint c" + s(v) + " = " +
-                 (wholeColumns ? at : "min(" + at + ", COLUMNS - 4u)") + ";\n";
+                 (fullGroups ? at : "min(" + at + ", COLUMNS - 4u)") + ";\n";
       } else {
         setup += "  uvec4 c" + s(v) + " = min(uvec4(" + at + ") + uvec4(0u, 1u, 2u, 3u), " +
                  "uvec4(COLUMNS - 1u));\n";
@@ -286,12 +289,12 @@ class Generator {
     addRow(tail, 0, [&](int64_t r) { return "in0(a" + s(r) + " + k)"; });
 
     for (int64_t r = 0; r < t.rows; ++r) {
-      write += wholeRows ? "  {" : "  if (row + " + literal(r) + " < ROWS) {";
+      write += fullGroups ? "  {" : "  if (row + " + literal(r) + " < ROWS) {";
       write += " uint line = start + (row + " + literal(r) + ") * COLUMNS + column;\n";
       for (int64_t v = 0; v < vectors; ++v) {
         const std::string sum = "sum" + s(r) + "_" + s(v);
         if (wideB) {
-          write += wholeColumns ? "    { " : "    if (column + " + literal(4 * v) + " < COLUMNS) { ";
+          write += fullGroups ? "    { " : "    if (column + " + literal(4 * v) + " < COLUMNS) { ";
           write += "uint i = line + " + literal(4 * v) + "; result[i >> 2] = vec4(finish(" + sum +
                    ".x, i), finish(" + sum + ".y, i + 1u), finish(" + sum + ".z, i + 2u), finish(" +
                    sum + ".w, i + 3u)); }\n";
