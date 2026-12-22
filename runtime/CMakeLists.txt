@@ -2,6 +2,7 @@ find_package(Vulkan REQUIRED)
 
 add_library(mlc_vulkan STATIC
   vulkan/buffer.cpp
+  vulkan/commands.cpp
   vulkan/context.cpp
   vulkan/pipeline.cpp
 )
