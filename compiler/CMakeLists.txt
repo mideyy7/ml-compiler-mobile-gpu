@@ -1,5 +1,9 @@
+find_path(SHADERC_INCLUDE_DIR shaderc/shaderc.hpp REQUIRED)
+find_library(SHADERC_LIBRARY shaderc_shared REQUIRED)
+
 add_library(mlc_compiler STATIC
   codegen/index.cpp
+  codegen/spirv.cpp
   import/importer.cpp
   ir/graph.cpp
   ir/printer.cpp
@@ -8,7 +12,8 @@ add_library(mlc_compiler STATIC
   ir/verifier.cpp
 )
 target_include_directories(mlc_compiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mlc_compiler PUBLIC mlc_support)
+target_include_directories(mlc_compiler SYSTEM PRIVATE ${SHADERC_INCLUDE_DIR})
+target_link_libraries(mlc_compiler PUBLIC mlc_support PRIVATE ${SHADERC_LIBRARY})
 
 add_executable(mlc tools/mlc.cpp)
 target_link_libraries(mlc PRIVATE mlc_compiler)
