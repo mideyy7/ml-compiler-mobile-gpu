@@ -1,0 +1,60 @@
+#include "codegen/kernel.h"
+
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "codegen/spirv.h"
+#include "test.h"
+
+using namespace mlc;
+
+namespace {
+
+Op op(OpType type, std::map<std::string, Attribute> attributes = {}) {
+  return {.type = type, .inputs = {}, .output = -1, .attributes = std::move(attributes)};
+}
+
+// A graph with one operation. The last shape is the output.
+Kernel kernelFor(Op op, const std::vector<Shape>& shapes) {
+  Graph graph;
+  graph.name = "one";
+  for (const Shape& shape : shapes) op.output = graph.addTensor({.name = "t", .shape = shape});
+  for (TensorId id = 0; id < op.output; ++id) op.inputs.push_back(id);
+  const Kernel kernel = generateKernel(graph, op);
+  compileToSpirv(kernel.glsl);  // Every generated shader must compile.
+  return kernel;
+}
+
+bool contains(const Kernel& kernel, const std::string& text) {
+  return kernel.glsl.find(text) != std::string::npos;
+}
+
+}  // namespace
+
+TEST(generates_add_with_a_broadcast_bias) {
+  const Kernel kernel = kernelFor(op(OpType::Add), {{4, 128}, {128}, {4, 128}});
+  CHECK(contains(kernel, "value = value + in1[(i % 128u)];"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{8, 1, 1}));
+  CHECK((kernel.inputs == std::vector<TensorId>{0, 1}));
+  CHECK(kernel.output == 2);
+}
+
+TEST(generates_mul_when_the_first_input_broadcasts) {
+  const Kernel kernel = kernelFor(op(OpType::Mul), {{1}, {65}, {65}});
+  CHECK(contains(kernel, "finish(in0[0u], i)"));
+  CHECK((kernel.groups == std::array<uint32_t, 3>{2, 1, 1}));
+}
+
+TEST(generates_tanh_gelu_only) {
+  kernelFor(op(OpType::Gelu, {{"approximate", "tanh"}}), {{10}, {10}});
+  CHECK_THROWS(
+      kernelFor(op(OpType::Gelu, {{"approximate", "none"}}), {{10}, {10}}),
+      "only supported with approximate='tanh'");
+}
+
+TEST(rejects_dispatches_that_are_too_large) {
+  const Shape huge = {int64_t{65535} * 64 + 1};
+  CHECK_THROWS(kernelFor(op(OpType::Add), {huge, huge, huge}), "more than Vulkan guarantees");
+}

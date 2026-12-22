@@ -1,0 +1,140 @@
+#include "codegen/kernel.h"
+
+#include <map>
+#include <stdexcept>
+#include <utility>
+
+#include "codegen/index.h"
+
+namespace mlc {
+namespace {
+
+constexpr const char* kElementwise =
+#include "elementwise.glsl.inc"
+    ;
+
+// Every Vulkan device accepts at least this many workgroups per dimension.
+constexpr int64_t kMaxGroups = 65535;
+
+using Values = std::map<std::string, std::string>;
+
+std::string literal(int64_t value) { return std::to_string(value) + "u"; }
+
+// Replaces each $NAME$ in a template. Throws if a name has no value.
+std::string fill(const std::string& text, const Values& values) {
+  std::string result;
+  std::size_t position = 0;
+  while (true) {
+    const std::size_t open = text.find('$', position);
+    result += text.substr(position, open - position);
+    if (open == std::string::npos) return result;
+    const std::size_t close = text.find('$', open + 1);
+    if (close == std::string::npos) throw std::logic_error("shader template has an unmatched $");
+    result += values.at(text.substr(open + 1, close - open - 1));
+    position = close + 1;
+  }
+}
+
+uint32_t groupCount(int64_t invocations, int64_t localSize) {
+  const int64_t groups = (invocations + localSize - 1) / localSize;
+  if (groups > kMaxGroups) {
+    throw std::runtime_error("a dispatch needs " + std::to_string(groups) +
+                             " workgroups in one dimension, more than Vulkan guarantees");
+  }
+  return static_cast<uint32_t>(groups);
+}
+
+class Generator {
+ public:
+  Generator(const Graph& graph, const Op& op)
+      : graph_(graph), op_(op), outputShape_(graph.tensor(op.output).shape) {}
+
+  Kernel generate() {
+    switch (op_.type) {
+      case OpType::Add:
+      case OpType::Mul:
+      case OpType::Gelu:
+        return elementwise();
+      case OpType::MatMul:
+      case OpType::Softmax:
+      case OpType::RmsNorm:
+      case OpType::Reshape:
+      case OpType::Transpose:
+        break;
+    }
+    throw std::runtime_error(std::string("no shader for ") + toString(op_.type) + " yet");
+  }
+
+ private:
+  const Shape& shape(TensorId id) const { return graph_.tensor(id).shape; }
+
+  // Binds a tensor for reading and returns its array name in the shader.
+  std::string bind(TensorId id) {
+    inputs_.push_back(id);
+    return "in" + std::to_string(inputs_.size() - 1);
+  }
+
+  // Adds one element-wise operation to `finish`, which acts on `value`.
+  void addStep(const Op& op) {
+    if (op.type == OpType::Gelu) {
+      if (op.attribute<std::string>("approximate") != "tanh") {
+        throw std::runtime_error("GELU is only supported with approximate='tanh'");
+      }
+      usesGelu_ = true;
+      steps_ += "  value = gelu(value);\n";
+      return;
+    }
+    const std::string operand = bind(op.inputs[1]);
+    steps_ += std::string("  value = value ") + (op.type == OpType::Add ? "+ " : "* ") + operand +
+              "[" + broadcastIndex(shape(op.inputs[1]), outputShape_, "i") + "];\n";
+  }
+
+  Kernel elementwise() {
+    bind(op_.inputs[0]);
+    addStep(op_);
+    const int64_t count = elementCount(outputShape_);
+    return finish(kElementwise,
+                  {{"COUNT", literal(count)},
+                   {"SOURCE", broadcastIndex(shape(op_.inputs[0]), outputShape_, "i")}},
+                  {groupCount(count, 64), 1, 1});
+  }
+
+  Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups) {
+    std::string bindings;
+    for (std::size_t i = 0; i < inputs_.size(); ++i) {
+      const std::string n = std::to_string(i);
+      bindings += "layout(std430, set = 0, binding = " + n + ") readonly buffer In" + n +
+                  " { float in" + n + "[]; };\n";
+    }
+    bindings += "layout(std430, set = 0, binding = " + std::to_string(inputs_.size()) +
+                ") writeonly buffer Result { float result[]; };\n";
+    values["BINDINGS"] = bindings;
+
+    std::string code;
+    if (usesGelu_) {
+      // tanh is exactly 1 in 32-bit floats well before 10. Clamping stops GPUs
+      // that build it from exp() from overflowing on large values.
+      code +=
+          "float gelu(float x) {\n"
+          "  float t = 0.7978845608 * (x + 0.044715 * x * x * x);\n"
+          "  return 0.5 * x * (1.0 + tanh(clamp(t, -10.0, 10.0)));\n"
+          "}\n";
+    }
+    code += "float finish(float value, uint i) {\n" + steps_ + "  return value;\n}\n";
+    values["FINISH"] = code;
+    return {fill(text, values), groups, inputs_, op_.output};
+  }
+
+  const Graph& graph_;
+  const Op& op_;
+  const Shape& outputShape_;
+  std::vector<TensorId> inputs_;
+  std::string steps_;
+  bool usesGelu_ = false;
+};
+
+}  // namespace
+
+Kernel generateKernel(const Graph& graph, const Op& op) { return Generator(graph, op).generate(); }
+
+}  // namespace mlc
