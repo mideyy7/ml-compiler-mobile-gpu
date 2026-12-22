@@ -1,0 +1,9 @@
+# Each unit test file becomes its own program.
+function(add_unit_test name)
+  add_executable(${name} ${name}.cpp main.cpp)
+  target_link_libraries(${name} PRIVATE mlc_compiler)
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+add_unit_test(shape_test)

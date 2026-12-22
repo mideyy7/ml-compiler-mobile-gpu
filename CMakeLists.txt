@@ -15,3 +15,9 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(EmbedShader)
 
 add_subdirectory(runtime)
+
+# The compiler runs on the laptop only. Phones just get the runtime.
+if(NOT ANDROID)
+  add_subdirectory(compiler)
+  add_subdirectory(tests)
+endif()
