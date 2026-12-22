@@ -71,6 +71,7 @@ TEST(matmul_shares_a_broadcast_batch) {
   CHECK(contains(kernel, "uint a = ((batch) * ROWS + row) * INNER;"));
   CHECK(contains(kernel, "uint b = (0u) * INNER * COLUMNS + column;"));
   CHECK((kernel.groups == std::array<uint32_t, 3>{16, 16, 4}));
+  CHECK(kernel.work == 4 * 128 * 128 * 256);
 }
 
 TEST(generates_softmax) {

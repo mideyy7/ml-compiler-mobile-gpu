@@ -30,6 +30,7 @@ struct Bundle {
     std::string output;  // The tensor it computes.
     std::size_t shader;
     std::array<uint32_t, 3> groups;
+    int64_t work;  // Roughly how many multiplications or element updates.
     std::vector<Region> bindings;
   };
 

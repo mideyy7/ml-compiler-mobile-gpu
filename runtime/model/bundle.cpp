@@ -105,6 +105,8 @@ Bundle loadBundle(const std::filesystem::path& directory) {
       check(count > 0 && count <= 65535, "a group count is out of range");
       dispatch.groups[i] = static_cast<uint32_t>(count);
     }
+    dispatch.work = item.at("work").asInteger();
+    check(dispatch.work > 0, "a dispatch does no work");
     for (const Json& binding : item.at("bindings").asArray()) {
       dispatch.bindings.push_back(parseRegion(binding, bundle));
     }

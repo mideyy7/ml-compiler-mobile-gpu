@@ -40,10 +40,15 @@ class Commands {
                 const void* pushConstants, uint32_t groupsX, uint32_t groupsY = 1,
                 uint32_t groupsZ = 1);
 
+  // Puts the dispatches that follow in a separate submission. Phones reset a GPU
+  // that is busy with one submission for too long, so long work must be split.
+  void split();
+
   // Ends recording. No dispatches can be added afterwards.
   void finish();
 
-  // Submits the recorded work and blocks until the GPU is done.
+  // Submits the recorded work and blocks until the GPU is done. Throws if any of
+  // it did not run to its end, which some drivers do not report themselves.
   void run();
 
   // GPU time in the last run, in nanoseconds: one value per dispatch in
@@ -52,6 +57,8 @@ class Commands {
   std::vector<double> gpuNanoseconds() const;
 
  private:
+  void begin();
+  void end();
   void stamp(VkPipelineStageFlagBits stage);
   void destroy();
 
@@ -66,7 +73,10 @@ class Commands {
   VkQueryPool queries_ = VK_NULL_HANDLE;
   VkDescriptorPool descriptors_ = VK_NULL_HANDLE;
   VkCommandPool pool_ = VK_NULL_HANDLE;
-  VkCommandBuffer commands_ = VK_NULL_HANDLE;
+  std::vector<VkCommandBuffer> submissions_;
+  VkCommandBuffer commands_ = VK_NULL_HANDLE;  // The one being recorded.
+  // One word per submission, which the GPU sets as the last thing it does there.
+  Buffer completed_;
   VkFence fence_ = VK_NULL_HANDLE;
 };
 

@@ -1,6 +1,7 @@
 #include "vulkan/commands.h"
 
 #include <stdexcept>
+#include <string>
 
 #include "vulkan/check.h"
 
@@ -13,7 +14,8 @@ Commands::Commands(const Context& context, uint32_t maxDispatches, Timestamps ti
     : device_(context.device()), queue_(context.queue()), maxDispatches_(maxDispatches),
       mode_(timestamps),
       timestampValidBits_(context.timestampValidBits()),
-      nanosecondsPerTick_(context.properties().limits.timestampPeriod) {
+      nanosecondsPerTick_(context.properties().limits.timestampPeriod),
+      completed_(context, maxDispatches * sizeof(uint32_t)) {
   try {
     VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                               maxDispatches * kMaxBuffersPerDispatch};
@@ -30,21 +32,11 @@ Commands::Commands(const Context& context, uint32_t maxDispatches, Timestamps ti
     pool.queueFamilyIndex = context.queueFamily();
     check(vkCreateCommandPool(device_, &pool, nullptr, &pool_), "vkCreateCommandPool");
 
-    VkCommandBufferAllocateInfo allocation{};
-    allocation.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocation.commandPool = pool_;
-    allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocation.commandBufferCount = 1;
-    check(vkAllocateCommandBuffers(device_, &allocation, &commands_), "vkAllocateCommandBuffers");
-
     VkFenceCreateInfo fence{};
     fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     check(vkCreateFence(device_, &fence, nullptr, &fence_), "vkCreateFence");
 
-    VkCommandBufferBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    check(vkBeginCommandBuffer(commands_, &begin), "vkBeginCommandBuffer");
-
+    begin();
     if (timestampValidBits_ > 0) {
       // One stamp before the first dispatch, then up to one after each.
       VkQueryPoolCreateInfo queries{};
@@ -62,6 +54,43 @@ Commands::Commands(const Context& context, uint32_t maxDispatches, Timestamps ti
 }
 
 Commands::~Commands() { destroy(); }
+
+void Commands::begin() {
+  VkCommandBufferAllocateInfo allocation{};
+  allocation.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+  allocation.commandPool = pool_;
+  allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+  allocation.commandBufferCount = 1;
+  check(vkAllocateCommandBuffers(device_, &allocation, &commands_), "vkAllocateCommandBuffers");
+  submissions_.push_back(commands_);
+
+  VkCommandBufferBeginInfo begin{};
+  begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+  check(vkBeginCommandBuffer(commands_, &begin), "vkBeginCommandBuffer");
+}
+
+void Commands::end() {
+  // The mark must come after the shaders, and be visible to the CPU.
+  VkMemoryBarrier barrier{};
+  barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+  barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+  barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  vkCmdPipelineBarrier(commands_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+  vkCmdFillBuffer(commands_, completed_.handle(), (submissions_.size() - 1) * sizeof(uint32_t),
+                  sizeof(uint32_t), 1);
+  barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+  vkCmdPipelineBarrier(commands_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
+                       &barrier, 0, nullptr, 0, nullptr);
+  check(vkEndCommandBuffer(commands_), "vkEndCommandBuffer");
+}
+
+void Commands::split() {
+  if (submissions_.size() == maxDispatches_) throw std::logic_error("too many submissions");
+  end();
+  begin();
+}
 
 void Commands::destroy() {
   if (queries_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, queries_, nullptr);
@@ -128,17 +157,30 @@ void Commands::stamp(VkPipelineStageFlagBits stage) {
 
 void Commands::finish() {
   if (mode_ == Timestamps::Ends) stamp(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-  check(vkEndCommandBuffer(commands_), "vkEndCommandBuffer");
+  end();
 }
 
 void Commands::run() {
-  VkSubmitInfo submit{};
-  submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-  submit.commandBufferCount = 1;
-  submit.pCommandBuffers = &commands_;
-  check(vkQueueSubmit(queue_, 1, &submit, fence_), "vkQueueSubmit");
+  std::vector<uint32_t> marks(submissions_.size(), 0);
+  completed_.write(marks.data(), marks.size() * sizeof(uint32_t));
+  for (const VkCommandBuffer& commands : submissions_) {
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &commands;
+    const bool last = &commands == &submissions_.back();
+    check(vkQueueSubmit(queue_, 1, &submit, last ? fence_ : VK_NULL_HANDLE), "vkQueueSubmit");
+  }
   check(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "vkWaitForFences");
   check(vkResetFences(device_, 1, &fence_), "vkResetFences");
+  completed_.read(marks.data(), marks.size() * sizeof(uint32_t));
+  for (std::size_t i = 0; i < marks.size(); ++i) {
+    if (marks[i] != 1) {
+      throw std::runtime_error("the GPU gave up during submission " + std::to_string(i + 1) +
+                               " of " + std::to_string(marks.size()) +
+                               ", so the results are not valid");
+    }
+  }
 }
 
 std::vector<double> Commands::gpuNanoseconds() const {
@@ -146,7 +188,7 @@ std::vector<double> Commands::gpuNanoseconds() const {
   std::vector<uint64_t> ticks(stamps_);
   check(vkGetQueryPoolResults(device_, queries_, 0, stamps_,
                               ticks.size() * sizeof(uint64_t), ticks.data(), sizeof(uint64_t),
-                              VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
+                              VK_QUERY_RESULT_64_BIT),
         "vkGetQueryPoolResults");
 
   // Subtracting under the mask stays correct when a narrow counter wraps.

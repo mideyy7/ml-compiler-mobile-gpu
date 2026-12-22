@@ -1,16 +1,18 @@
 // Generates text with a compiled Gemma and checks it against Hugging Face's.
 //
-// Usage: gemma_generate BUNDLE_DIR REFERENCE.json [--validate]
+// Usage: gemma_generate BUNDLE_DIR REFERENCE.json [--validate] [--prompts N]
 //
 // For each prompt in REFERENCE.json (see gemma_reference.py), runs the whole
 // window once per new token and always picks the highest score. Prints the new
-// tokens. Exits with 0 only if every token is identical to the reference.
+// tokens. --prompts uses only the first N, for slow devices. Exits with 0 only if every token is identical to the reference.
 
 #include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <fstream>
@@ -111,7 +113,8 @@ int64_t nextToken(mlc::Model& model, const mlc::Bundle& bundle, Embedding& embed
   return best;
 }
 
-bool generate(const char* directory, const char* referencePath, bool validate) {
+bool generate(const char* directory, const char* referencePath, bool validate,
+              std::size_t maxPrompts) {
   std::ifstream file(referencePath);
   if (!file) throw std::runtime_error(std::string("cannot open ") + referencePath);
   std::ostringstream text;
@@ -132,7 +135,9 @@ bool generate(const char* directory, const char* referencePath, bool validate) {
   std::size_t matching = 0, sameTokens = 0, allTokens = 0;
   std::vector<double> milliseconds;
   const auto& prompts = reference.at("prompts").asArray();
-  for (const mlc::Json& prompt : prompts) {
+  const std::size_t count = std::min(prompts.size(), maxPrompts);
+  for (std::size_t p = 0; p < count; ++p) {
+    const mlc::Json& prompt = prompts[p];
     Tokens tokens = integers(prompt.at("tokens"));
     const Tokens expected = integers(prompt.at("answer_tokens"));
     if (tokens.empty() || tokens.size() + expected.size() > window) {
@@ -159,25 +164,37 @@ bool generate(const char* directory, const char* referencePath, bool validate) {
     std::printf("\n");
     std::fflush(stdout);
   }
-  const bool passed = matching == prompts.size() && !prompts.empty() &&
+  const bool passed = matching == count && count > 0 &&
                       context.validationErrors() == 0;
   std::printf("%s: %s on %s, %zu of %zu prompts and %zu of %zu tokens identical, "
               "median %.0f ms per token\n",
               bundle.name.c_str(), passed ? "PASS" : "FAIL", context.properties().deviceName,
-              matching, prompts.size(), sameTokens, allTokens, mlc::percentile(milliseconds, 50));
+              matching, count, sameTokens, allTokens, mlc::percentile(milliseconds, 50));
   return passed;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  const bool validate = argc == 4 && std::strcmp(argv[3], "--validate") == 0;
-  if (argc != 3 && !validate) {
-    std::fprintf(stderr, "usage: gemma_generate BUNDLE_DIR REFERENCE.json [--validate]\n");
+  bool validate = false;
+  std::size_t maxPrompts = SIZE_MAX;
+  bool understood = argc >= 3;
+  for (int i = 3; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--validate") == 0) {
+      validate = true;
+    } else if (std::strcmp(argv[i], "--prompts") == 0 && i + 1 < argc) {
+      maxPrompts = static_cast<std::size_t>(std::strtoul(argv[++i], nullptr, 10));
+    } else {
+      understood = false;
+    }
+  }
+  if (!understood) {
+    std::fprintf(stderr,
+                 "usage: gemma_generate BUNDLE_DIR REFERENCE.json [--validate] [--prompts N]\n");
     return 2;
   }
   try {
-    return generate(argv[1], argv[2], validate) ? 0 : 1;
+    return generate(argv[1], argv[2], validate, maxPrompts) ? 0 : 1;
   } catch (const std::exception& error) {
     std::fprintf(stderr, "gemma_generate: %s\n", error.what());
     return 1;

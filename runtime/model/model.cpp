@@ -20,6 +20,10 @@ void upload(const std::filesystem::path& path, int64_t bytes, vk::Buffer& buffer
   }
 }
 
+// Keeps every submission well under the time after which phones reset the GPU.
+// The slowest one we use, an Adreno 610, does this much in about 0.2 seconds.
+constexpr int64_t kWorkPerSubmission = int64_t{1} << 28;
+
 }  // namespace
 
 // Vulkan does not allow empty buffers, but a graph without weights is fine.
@@ -31,7 +35,13 @@ Model::Model(const vk::Context& context, const Bundle& bundle, vk::Timestamps ti
   upload(bundle_.weightsFile, bundle_.weightsBytes, weights_);
 
   pipelines_.resize(bundle_.shaders.size());
+  int64_t work = 0;
   for (const Bundle::Dispatch& dispatch : bundle_.dispatches) {
+    if (work > 0 && work + dispatch.work > kWorkPerSubmission) {
+      commands_.split();
+      work = 0;
+    }
+    work += dispatch.work;
     auto& pipeline = pipelines_[dispatch.shader];
     if (!pipeline) {
       pipeline = std::make_unique<vk::Pipeline>(context, bundle_.shaders[dispatch.shader],

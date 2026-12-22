@@ -15,6 +15,7 @@ struct Kernel {
   std::array<uint32_t, 3> groups;
   std::vector<TensorId> inputs;  // Bindings 0, 1, 2... in order.
   TensorId output;               // The last binding.
+  int64_t work;                  // Roughly how many multiplications or element updates.
 };
 
 // Writes the shader for one operation of a verified graph.

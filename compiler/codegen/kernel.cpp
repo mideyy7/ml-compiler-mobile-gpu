@@ -126,7 +126,7 @@ class Generator {
   Kernel perElement(const std::string& source) {
     const int64_t count = elementCount(outputShape_);
     return finish(kElementwise, {{"COUNT", literal(count)}, {"SOURCE", source}},
-                  {groupCount(count, 64), 1, 1});
+                  {groupCount(count, 64), 1, 1}, count);
   }
 
   // Where output element `i` of a Transpose comes from. Splits `i` into one
@@ -158,7 +158,7 @@ class Generator {
                   {{"COUNT", literal(count)},
                    {"POSITIONS", literal(outputShape_[outputShape_.size() - 2])},
                    {"SIZE", literal(outputShape_.back())}},
-                  {groupCount(count, 64), 1, 1});
+                  {groupCount(count, 64), 1, 1}, count);
   }
 
   Kernel rmsNorm() {
@@ -170,7 +170,7 @@ class Generator {
     bind(op_.inputs[1]);
     return finish(kRmsNorm,
                   {{"ROWS", literal(rows)}, {"SIZE", literal(size)}, {"EPS", eps.str()}},
-                  {groupCount(rows, 16), 1, 1});
+                  {groupCount(rows, 16), 1, 1}, rows * size);
   }
 
   Kernel matmul() {
@@ -191,7 +191,8 @@ class Generator {
                    {"INNER", literal(a.back())},
                    {"BATCH_A", broadcastIndex(batchOf(a), batch, "batch")},
                    {"BATCH_B", broadcastIndex(batchOf(b), batch, "batch")}},
-                  {groupCount(columns, 8), groupCount(rows, 8), groupCount(elementCount(batch), 1)});
+                  {groupCount(columns, 8), groupCount(rows, 8), groupCount(elementCount(batch), 1)},
+                  elementCount(outputShape_) * a.back());
   }
 
   Kernel softmax() {
@@ -199,10 +200,10 @@ class Generator {
     const int64_t rows = elementCount(outputShape_) / size;
     bind(op_.inputs[0]);
     return finish(kSoftmax, {{"ROWS", literal(rows)}, {"SIZE", literal(size)}},
-                  {groupCount(rows, 16), 1, 1});
+                  {groupCount(rows, 16), 1, 1}, rows * size);
   }
 
-  Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups) {
+  Kernel finish(const char* text, Values values, std::array<uint32_t, 3> groups, int64_t work) {
     for (const FusedStep& step : op_.fused) {
       addStep(step.type, step.operand < 0 ? -1 : op_.inputs[static_cast<std::size_t>(step.operand)]);
     }
@@ -234,7 +235,7 @@ class Generator {
     }
     code += "float finish(float value, uint i) {\n" + steps_ + "  return value;\n}\n";
     values["FINISH"] = code;
-    return {fill(text, values), groups, inputs_, op_.output};
+    return {fill(text, values), groups, inputs_, op_.output, work};
   }
 
   const Graph& graph_;

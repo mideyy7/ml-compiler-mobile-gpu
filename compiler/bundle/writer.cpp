@@ -103,7 +103,8 @@ void writeBundle(const Graph& graph, const MemoryPlan& plan,
     dispatches << (i > 0 ? ",\n" : "") << "  {\"name\": " << quoted(op.label())
                << ", \"output\": " << quoted(graph.tensor(op.output).name)
                << ", \"shader\": " << found->second << ", \"groups\": [" << kernel.groups[0] << ", "
-               << kernel.groups[1] << ", " << kernel.groups[2] << "], \"bindings\": [";
+               << kernel.groups[1] << ", " << kernel.groups[2] << "], \"work\": " << kernel.work
+               << ", \"bindings\": [";
     for (TensorId id : kernel.inputs) dispatches << region(id) << ", ";
     dispatches << region(kernel.output) << "]}";
   }
