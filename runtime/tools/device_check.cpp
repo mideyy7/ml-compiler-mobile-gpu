@@ -100,7 +100,7 @@ bool runShader(const mlc::vk::Context& context, Report& report) {
   }
 
   // A usable timestamp is above zero and fits inside the CPU's measurement.
-  const std::vector<double> gpu = commands.dispatchNanoseconds();
+  const std::vector<double> gpu = commands.gpuNanoseconds();
   const bool timed = !gpu.empty() && gpu[0] > 0 && gpu[0] <= total.count();
 
   report.emplace_back("elements", std::to_string(kCount));

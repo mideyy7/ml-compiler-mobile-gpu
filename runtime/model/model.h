@@ -15,7 +15,8 @@ namespace mlc {
 // submitted again for every run.
 class Model {
  public:
-  Model(const vk::Context& context, const Bundle& bundle);
+  Model(const vk::Context& context, const Bundle& bundle,
+        vk::Timestamps timestamps = vk::Timestamps::Ends);
 
   // Copies one input in. `data` must hold exactly that input's bytes.
   void setInput(std::size_t index, const std::vector<float>& data);
@@ -25,8 +26,8 @@ class Model {
 
   std::vector<float> output(std::size_t index) const;
 
-  // GPU time of each dispatch in the last run. Empty without timestamps.
-  std::vector<double> dispatchNanoseconds() const { return commands_.dispatchNanoseconds(); }
+  // See vk::Commands::gpuNanoseconds.
+  std::vector<double> gpuNanoseconds() const { return commands_.gpuNanoseconds(); }
 
  private:
   Bundle bundle_;

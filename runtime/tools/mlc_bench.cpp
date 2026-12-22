@@ -7,8 +7,11 @@
 // --config names the compiler passes that were on: none, fusion, memory, both.
 // --os, --power and --repeat are recorded as they are given.
 //
-// "gpu" is the sum of the GPU's own timestamps for every dispatch. "total" is
-// the CPU clock from submitting the work to the GPU being done.
+// "gpu" is the time between GPU timestamps at the start and end of the work.
+// "total" is the CPU clock from submitting the work to the GPU being done.
+// Time per dispatch comes from a second set of runs, because stamping every
+// dispatch slows some GPUs down. Those times therefore add up to more than
+// "gpu", and are for comparing dispatches with each other.
 
 #include <chrono>
 #include <cstdio>
@@ -16,7 +19,6 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -60,31 +62,47 @@ std::ofstream openCsv(const std::string& path, const std::string& header) {
   return file;
 }
 
-void bench(const std::string& directory, Options& options) {
-  const mlc::Bundle bundle = mlc::loadBundle(directory);
-  const mlc::vk::Context context;
-  if (context.timestampValidBits() == 0) throw std::runtime_error("this GPU has no timestamps");
-  mlc::Model model(context, bundle);
+struct Measurement {
+  std::vector<double> total;             // One value per run.
+  std::vector<std::vector<double>> gpu;  // One list per timed part, one value per run.
+};
+
+// Runs the bundle and returns times in microseconds, without the warm-up runs.
+Measurement measure(const mlc::vk::Context& context, const mlc::Bundle& bundle,
+                    mlc::vk::Timestamps timestamps, int warmup, int runs) {
+  mlc::Model model(context, bundle, timestamps);
   for (std::size_t i = 0; i < bundle.inputs.size(); ++i) {
     const auto count = static_cast<std::size_t>(bundle.inputs[i].region.bytes) / sizeof(float);
     model.setInput(i, std::vector<float>(count, 0.5f));
   }
 
-  const int warmup = std::stoi(options["--warmup"]);
-  const int runs = std::stoi(options["--runs"]);
-  std::vector<double> gpu, total;
-  std::vector<std::vector<double>> perDispatch(bundle.dispatches.size());
+  Measurement result;
   for (int run = -warmup; run < runs; ++run) {
     const auto start = std::chrono::steady_clock::now();
     model.run();
     const std::chrono::duration<double, std::micro> elapsed =
         std::chrono::steady_clock::now() - start;
     if (run < 0) continue;
-    const std::vector<double> times = model.dispatchNanoseconds();
-    for (std::size_t i = 0; i < times.size(); ++i) perDispatch[i].push_back(times[i] / 1000);
-    gpu.push_back(std::accumulate(times.begin(), times.end(), 0.0) / 1000);
-    total.push_back(elapsed.count());
+    const std::vector<double> times = model.gpuNanoseconds();
+    result.gpu.resize(times.size());
+    for (std::size_t i = 0; i < times.size(); ++i) result.gpu[i].push_back(times[i] / 1000);
+    result.total.push_back(elapsed.count());
   }
+  return result;
+}
+
+void bench(const std::string& directory, Options& options) {
+  const mlc::Bundle bundle = mlc::loadBundle(directory);
+  const mlc::vk::Context context;
+  if (context.timestampValidBits() == 0) throw std::runtime_error("this GPU has no timestamps");
+  const int warmup = std::stoi(options["--warmup"]);
+  const int runs = std::stoi(options["--runs"]);
+  const Measurement whole =
+      measure(context, bundle, mlc::vk::Timestamps::Ends, warmup, runs);
+  const std::vector<std::vector<double>> perDispatch =
+      measure(context, bundle, mlc::vk::Timestamps::EveryDispatch, warmup, runs).gpu;
+  const std::vector<double>& gpu = whole.gpu.at(0);
+  const std::vector<double>& total = whole.total;
 
   const std::string device = context.properties().deviceName;
   const std::string key = device + "," + bundle.name + "," + options["--config"] + "," +

@@ -23,11 +23,11 @@ void upload(const std::filesystem::path& path, int64_t bytes, vk::Buffer& buffer
 }  // namespace
 
 // Vulkan does not allow empty buffers, but a graph without weights is fine.
-Model::Model(const vk::Context& context, const Bundle& bundle)
+Model::Model(const vk::Context& context, const Bundle& bundle, vk::Timestamps timestamps)
     : bundle_(bundle),
       weights_(context, static_cast<VkDeviceSize>(std::max<int64_t>(bundle.weightsBytes, 4))),
       tensors_(context, static_cast<VkDeviceSize>(bundle.tensorsBytes)),
-      commands_(context, static_cast<uint32_t>(bundle.dispatches.size())) {
+      commands_(context, static_cast<uint32_t>(bundle.dispatches.size()), timestamps) {
   upload(bundle_.weightsFile, bundle_.weightsBytes, weights_);
 
   pipelines_.resize(bundle_.shaders.size());

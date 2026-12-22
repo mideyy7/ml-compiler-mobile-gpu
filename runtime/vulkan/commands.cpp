@@ -9,8 +9,9 @@ namespace {
 constexpr uint32_t kMaxBuffersPerDispatch = 8;
 }
 
-Commands::Commands(const Context& context, uint32_t maxDispatches)
+Commands::Commands(const Context& context, uint32_t maxDispatches, Timestamps timestamps)
     : device_(context.device()), queue_(context.queue()), maxDispatches_(maxDispatches),
+      mode_(timestamps),
       timestampValidBits_(context.timestampValidBits()),
       nanosecondsPerTick_(context.properties().limits.timestampPeriod) {
   try {
@@ -45,14 +46,14 @@ Commands::Commands(const Context& context, uint32_t maxDispatches)
     check(vkBeginCommandBuffer(commands_, &begin), "vkBeginCommandBuffer");
 
     if (timestampValidBits_ > 0) {
-      // One stamp before the first dispatch, then one after each.
+      // One stamp before the first dispatch, then up to one after each.
       VkQueryPoolCreateInfo queries{};
       queries.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
       queries.queryType = VK_QUERY_TYPE_TIMESTAMP;
       queries.queryCount = maxDispatches + 1;
-      check(vkCreateQueryPool(device_, &queries, nullptr, &timestamps_), "vkCreateQueryPool");
-      vkCmdResetQueryPool(commands_, timestamps_, 0, maxDispatches + 1);
-      vkCmdWriteTimestamp(commands_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamps_, 0);
+      check(vkCreateQueryPool(device_, &queries, nullptr, &queries_), "vkCreateQueryPool");
+      vkCmdResetQueryPool(commands_, queries_, 0, maxDispatches + 1);
+      stamp(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
     }
   } catch (...) {
     destroy();
@@ -63,7 +64,7 @@ Commands::Commands(const Context& context, uint32_t maxDispatches)
 Commands::~Commands() { destroy(); }
 
 void Commands::destroy() {
-  if (timestamps_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, timestamps_, nullptr);
+  if (queries_ != VK_NULL_HANDLE) vkDestroyQueryPool(device_, queries_, nullptr);
   if (fence_ != VK_NULL_HANDLE) vkDestroyFence(device_, fence_, nullptr);
   if (pool_ != VK_NULL_HANDLE) vkDestroyCommandPool(device_, pool_, nullptr);
   if (descriptors_ != VK_NULL_HANDLE) vkDestroyDescriptorPool(device_, descriptors_, nullptr);
@@ -117,12 +118,18 @@ void Commands::dispatch(const Pipeline& pipeline, std::span<const BufferRegion> 
                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
                        &barrier, 0, nullptr, 0, nullptr);
   ++dispatches_;
-  if (timestamps_ != VK_NULL_HANDLE) {
-    vkCmdWriteTimestamp(commands_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, timestamps_, dispatches_);
-  }
+  if (mode_ == Timestamps::EveryDispatch) stamp(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
 }
 
-void Commands::finish() { check(vkEndCommandBuffer(commands_), "vkEndCommandBuffer"); }
+void Commands::stamp(VkPipelineStageFlagBits stage) {
+  if (queries_ == VK_NULL_HANDLE) return;
+  vkCmdWriteTimestamp(commands_, stage, queries_, stamps_++);
+}
+
+void Commands::finish() {
+  if (mode_ == Timestamps::Ends) stamp(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+  check(vkEndCommandBuffer(commands_), "vkEndCommandBuffer");
+}
 
 void Commands::run() {
   VkSubmitInfo submit{};
@@ -134,10 +141,10 @@ void Commands::run() {
   check(vkResetFences(device_, 1, &fence_), "vkResetFences");
 }
 
-std::vector<double> Commands::dispatchNanoseconds() const {
-  if (timestamps_ == VK_NULL_HANDLE || dispatches_ == 0) return {};
-  std::vector<uint64_t> ticks(dispatches_ + 1);
-  check(vkGetQueryPoolResults(device_, timestamps_, 0, dispatches_ + 1,
+std::vector<double> Commands::gpuNanoseconds() const {
+  if (stamps_ < 2) return {};
+  std::vector<uint64_t> ticks(stamps_);
+  check(vkGetQueryPoolResults(device_, queries_, 0, stamps_,
                               ticks.size() * sizeof(uint64_t), ticks.data(), sizeof(uint64_t),
                               VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
         "vkGetQueryPoolResults");
@@ -145,8 +152,8 @@ std::vector<double> Commands::dispatchNanoseconds() const {
   // Subtracting under the mask stays correct when a narrow counter wraps.
   const uint64_t mask =
       timestampValidBits_ >= 64 ? UINT64_MAX : (uint64_t{1} << timestampValidBits_) - 1;
-  std::vector<double> result(dispatches_);
-  for (uint32_t i = 0; i < dispatches_; ++i) {
+  std::vector<double> result(stamps_ - 1);
+  for (uint32_t i = 0; i < result.size(); ++i) {
     result[i] = static_cast<double>((ticks[i + 1] - ticks[i]) & mask) * nanosecondsPerTick_;
   }
   return result;
