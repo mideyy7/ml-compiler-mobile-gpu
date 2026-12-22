@@ -6,7 +6,8 @@
 
 namespace mlc {
 
-Comparison compare(std::span<const float> actual, std::span<const float> expected) {
+Comparison compare(std::span<const float> actual, std::span<const float> expected,
+                   Limits limits) {
   if (actual.size() != expected.size()) {
     throw std::invalid_argument("cannot compare results of different lengths");
   }
@@ -16,10 +17,10 @@ Comparison compare(std::span<const float> actual, std::span<const float> expecte
     const double wanted = expected[i];
     const double error = std::abs(actual[i] - wanted);
     // Written so that NaN counts as a failure.
-    if (!(error <= kAbsoluteLimit + kRelativeLimit * std::abs(wanted))) ++result.failures;
+    if (!(error <= limits.absolute + limits.relative * std::abs(wanted))) ++result.failures;
     if (std::isnan(error)) continue;
     result.maxAbsolute = std::max(result.maxAbsolute, error);
-    if (std::abs(wanted) > kAbsoluteLimit) {
+    if (std::abs(wanted) > limits.absolute) {
       result.maxRelative = std::max(result.maxRelative, error / std::abs(wanted));
     }
   }

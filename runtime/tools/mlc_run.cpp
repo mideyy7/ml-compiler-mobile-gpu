@@ -1,9 +1,10 @@
 // Runs a bundle and compares it with PyTorch's answers.
 //
-// Usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate]
+// Usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores]
 //
 // INPUTS holds one or more samples, each with every model input in order.
 // EXPECTED holds the matching outputs. Both are raw 32-bit floats.
+// --gemma-scores uses the error limits for the full Gemma model (support/compare.h).
 // Exits with 0 only if every element of every sample is within the limits.
 
 #include <cstdio>
@@ -40,9 +41,21 @@ std::size_t totalFloats(const std::vector<mlc::Bundle::Port>& ports) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  const bool validate = argc == 5 && std::strcmp(argv[4], "--validate") == 0;
-  if (argc != 4 && !validate) {
-    std::fprintf(stderr, "usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate]\n");
+  bool validate = false;
+  mlc::Limits limits;
+  bool understood = argc >= 4;
+  for (int i = 4; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--validate") == 0) {
+      validate = true;
+    } else if (std::strcmp(argv[i], "--gemma-scores") == 0) {
+      limits = mlc::kGemmaScoreLimits;
+    } else {
+      understood = false;
+    }
+  }
+  if (!understood) {
+    std::fprintf(stderr,
+                 "usage: mlc_run BUNDLE_DIR INPUTS EXPECTED [--validate] [--gemma-scores]\n");
     return 2;
   }
   try {
@@ -74,7 +87,7 @@ int main(int argc, char** argv) {
       }
     }
 
-    const mlc::Comparison result = mlc::compare(actual, expected);
+    const mlc::Comparison result = mlc::compare(actual, expected, limits);
     const bool passed = result.passed() && context.validationErrors() == 0;
     std::printf("%s: %s on %s, %zu samples, %zu of %zu values outside the limits, "
                 "max absolute error %.3g, max relative error %.3g\n",
