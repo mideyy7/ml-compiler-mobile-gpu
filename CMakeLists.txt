@@ -11,4 +11,7 @@ endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic)
 enable_testing()
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(EmbedShader)
+
 add_subdirectory(runtime)
