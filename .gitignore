@@ -1,0 +1,11 @@
+build/
+build-*/
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+
+# Model weights are never committed: Gemma has its own licence.
+*.safetensors
+weights.bin
+bundles/
