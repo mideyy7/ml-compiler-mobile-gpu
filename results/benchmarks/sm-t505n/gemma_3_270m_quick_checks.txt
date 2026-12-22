@@ -1,0 +1,6 @@
+same   818 5279 529 7001 563 9079 236761 107 106
+gemma_3_270m: PASS on Adreno (TM) 610, 1 of 1 prompts and 9 of 9 tokens identical, median 10131 ms per token
+none:
+gemma_3_270m: PASS on Adreno (TM) 610, 1 samples, 0 of 262144 values outside the limits, max absolute error 0.000311, max relative error 0.18
+both:
+gemma_3_270m: PASS on Adreno (TM) 610, 1 samples, 0 of 262144 values outside the limits, max absolute error 0.000311, max relative error 0.18

@@ -1,0 +1,3 @@
+device,model,config,repeat,driver_version_raw,os,power,warmup,runs,dispatches,tensor_bytes,tensor_bytes_without_reuse,tensor_bytes_lower_bound,gpu_median_us,gpu_p95_us,total_median_us,total_p95_us
+Adreno (TM) 610,gemma_3_270m,none,1,2149539840,Android 12,mains,0,1,604,239670784,239670784,3801600,1.0072e+07,1.0072e+07,1.00785e+07,1.00785e+07
+Adreno (TM) 610,gemma_3_270m,both,1,2149539840,Android 12,mains,0,1,532,3080704,192484864,3080704,1.00468e+07,1.00468e+07,1.00544e+07,1.00544e+07
