@@ -32,6 +32,10 @@ class Commands {
   // Submits the recorded work and blocks until the GPU is done.
   void run();
 
+  // GPU time of each dispatch in the last run, in nanoseconds and recording
+  // order. Empty if the queue has no timestamp support.
+  std::vector<double> dispatchNanoseconds() const;
+
  private:
   void destroy();
 
@@ -39,6 +43,9 @@ class Commands {
   VkQueue queue_;
   uint32_t maxDispatches_;
   uint32_t dispatches_ = 0;
+  uint32_t timestampValidBits_;
+  double nanosecondsPerTick_;
+  VkQueryPool timestamps_ = VK_NULL_HANDLE;
   VkDescriptorPool descriptors_ = VK_NULL_HANDLE;
   VkCommandPool pool_ = VK_NULL_HANDLE;
   VkCommandBuffer commands_ = VK_NULL_HANDLE;
