@@ -11,6 +11,7 @@ target_link_libraries(mlc_vulkan PUBLIC Vulkan::Vulkan)
 
 add_library(mlc_runtime STATIC
   model/bundle.cpp
+  model/model.cpp
 )
 target_link_libraries(mlc_runtime PUBLIC mlc_vulkan mlc_support)
 
