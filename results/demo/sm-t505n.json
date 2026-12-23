@@ -1,0 +1,206 @@
+[
+ {
+  "bundle": "bundles/gemma/demo/naive",
+  "prompt": "Explain what a compiler does in one sentence.",
+  "result": "gemma_3_270m: PASS on Adreno (TM) 610, 1 of 1 prompts and 19 of 19 tokens identical, median 10033 ms per token",
+  "events": [
+   {
+    "seconds": 10.133,
+    "milliseconds": 10132.9,
+    "text": "A"
+   },
+   {
+    "seconds": 20.182,
+    "milliseconds": 10049.0,
+    "text": "A compiler"
+   },
+   {
+    "seconds": 30.19,
+    "milliseconds": 10008.2,
+    "text": "A compiler translates"
+   },
+   {
+    "seconds": 40.233,
+    "milliseconds": 10043.1,
+    "text": "A compiler translates source"
+   },
+   {
+    "seconds": 50.26,
+    "milliseconds": 10027.0,
+    "text": "A compiler translates source code"
+   },
+   {
+    "seconds": 60.299,
+    "milliseconds": 10038.7,
+    "text": "A compiler translates source code into"
+   },
+   {
+    "seconds": 70.328,
+    "milliseconds": 10029.4,
+    "text": "A compiler translates source code into machine"
+   },
+   {
+    "seconds": 80.374,
+    "milliseconds": 10045.7,
+    "text": "A compiler translates source code into machine code"
+   },
+   {
+    "seconds": 90.414,
+    "milliseconds": 10039.8,
+    "text": "A compiler translates source code into machine code,"
+   },
+   {
+    "seconds": 100.448,
+    "milliseconds": 10034.5,
+    "text": "A compiler translates source code into machine code, which"
+   },
+   {
+    "seconds": 110.479,
+    "milliseconds": 10031.1,
+    "text": "A compiler translates source code into machine code, which is"
+   },
+   {
+    "seconds": 120.512,
+    "milliseconds": 10032.7,
+    "text": "A compiler translates source code into machine code, which is then"
+   },
+   {
+    "seconds": 130.552,
+    "milliseconds": 10040.2,
+    "text": "A compiler translates source code into machine code, which is then executed"
+   },
+   {
+    "seconds": 140.592,
+    "milliseconds": 10039.4,
+    "text": "A compiler translates source code into machine code, which is then executed by"
+   },
+   {
+    "seconds": 150.615,
+    "milliseconds": 10023.5,
+    "text": "A compiler translates source code into machine code, which is then executed by a"
+   },
+   {
+    "seconds": 160.646,
+    "milliseconds": 10030.5,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer"
+   },
+   {
+    "seconds": 170.671,
+    "milliseconds": 10025.6,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer."
+   },
+   {
+    "seconds": 180.701,
+    "milliseconds": 10029.6,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer.\n"
+   },
+   {
+    "seconds": 190.727,
+    "milliseconds": 10026.3,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer.\n"
+   }
+  ]
+ },
+ {
+  "bundle": "bundles/gemma/demo/adreno",
+  "prompt": "Explain what a compiler does in one sentence.",
+  "result": "gemma_3_270m: PASS on Adreno (TM) 610, 1 of 1 prompts and 19 of 19 tokens identical, median 2775 ms per token",
+  "events": [
+   {
+    "seconds": 2.834,
+    "milliseconds": 2834.1,
+    "text": "A"
+   },
+   {
+    "seconds": 5.611,
+    "milliseconds": 2776.6,
+    "text": "A compiler"
+   },
+   {
+    "seconds": 8.382,
+    "milliseconds": 2771.0,
+    "text": "A compiler translates"
+   },
+   {
+    "seconds": 11.159,
+    "milliseconds": 2777.8,
+    "text": "A compiler translates source"
+   },
+   {
+    "seconds": 13.934,
+    "milliseconds": 2774.5,
+    "text": "A compiler translates source code"
+   },
+   {
+    "seconds": 16.714,
+    "milliseconds": 2779.7,
+    "text": "A compiler translates source code into"
+   },
+   {
+    "seconds": 19.489,
+    "milliseconds": 2775.4,
+    "text": "A compiler translates source code into machine"
+   },
+   {
+    "seconds": 22.274,
+    "milliseconds": 2784.6,
+    "text": "A compiler translates source code into machine code"
+   },
+   {
+    "seconds": 25.038,
+    "milliseconds": 2764.0,
+    "text": "A compiler translates source code into machine code,"
+   },
+   {
+    "seconds": 27.814,
+    "milliseconds": 2776.3,
+    "text": "A compiler translates source code into machine code, which"
+   },
+   {
+    "seconds": 30.583,
+    "milliseconds": 2769.5,
+    "text": "A compiler translates source code into machine code, which is"
+   },
+   {
+    "seconds": 33.357,
+    "milliseconds": 2773.3,
+    "text": "A compiler translates source code into machine code, which is then"
+   },
+   {
+    "seconds": 36.121,
+    "milliseconds": 2764.2,
+    "text": "A compiler translates source code into machine code, which is then executed"
+   },
+   {
+    "seconds": 38.891,
+    "milliseconds": 2770.4,
+    "text": "A compiler translates source code into machine code, which is then executed by"
+   },
+   {
+    "seconds": 41.659,
+    "milliseconds": 2768.0,
+    "text": "A compiler translates source code into machine code, which is then executed by a"
+   },
+   {
+    "seconds": 44.432,
+    "milliseconds": 2772.6,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer"
+   },
+   {
+    "seconds": 47.203,
+    "milliseconds": 2771.4,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer."
+   },
+   {
+    "seconds": 49.979,
+    "milliseconds": 2775.3,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer.\n"
+   },
+   {
+    "seconds": 52.753,
+    "milliseconds": 2774.6,
+    "text": "A compiler translates source code into machine code, which is then executed by a computer.\n"
+   }
+  ]
+ }
+]
