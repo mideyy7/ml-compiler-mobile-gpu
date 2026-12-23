@@ -15,6 +15,14 @@ measured in one session on a Pixel 9:
 | Tokens identical to PyTorch | not run | 166 of 166, over 10 prompts |
 | Largest error in a final score | 0.00026 | 0.00038 |
 
+<a href="https://mideyy7.github.io/assets/ml-compiler-demo.mp4">
+  <img src="https://mideyy7.github.io/assets/ml-compiler-demo-poster.jpg" alt="Watch the 47-second demo" width="720">
+</a>
+
+*▶ [Watch the 47-second demo](https://mideyy7.github.io/assets/ml-compiler-demo.mp4), or read the
+[write-up](https://mideyy7.github.io/#mlcompiler). It starts with Gemma on a Galaxy Tab A7, replayed
+from [the recorded time of every token](results/demo/sm-t505n.json) by `scripts/gemma_live.py`.*
+
 The memory planner saves the memory. The speed comes from a tiled MatMul tuned for the
 phone. Fusion removes 12% of the dispatches, but makes no real difference to speed.
 
